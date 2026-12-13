@@ -20,7 +20,7 @@ RUNS = os.path.join(DATA, "runs")
 CONFIG = os.path.join(DATA, "config.json")
 VIDEO_EXT = (".mov", ".mp4", ".m4v", ".avi", ".mkv")
 ZEN = str.maketrans("０１２３４５６７８９", "0123456789")
-CFG = {"videos": os.path.expanduser("~/Videos")}
+CFG = {"videos": os.path.normpath(os.path.expanduser("~/Videos"))}
 JOBS = {}            # job_id -> {"proc"}
 WINDOW = None        # アプリ版のウィンドウ(ブラウザで開いているときは None)
 
