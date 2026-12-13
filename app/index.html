@@ -6,7 +6,7 @@
 <title>PITCHCUT</title>
 <style>
 :root{
-  --bg:#fff; --panel:#fff; --ink:#18211d; --sub:#68726d; --line:#dce1de; --soft:#f1f3f1;
+  --bg:#fff; --panel:#fff; --ink:#18211d; --sub:#68726d; --line:#dce1de; --acc2:#3fcf8e; --soft:#f1f3f1;
   --acc:#1f6b4a; --r:3px; --h:36px;
   --jp:"Noto Sans JP","Noto Sans",sans-serif;
   --num:"Noto Sans JP","Noto Sans",sans-serif;
@@ -74,29 +74,42 @@ tr.click:hover td{background:var(--soft)}
 .review{display:grid;grid-template-columns:minmax(0,1fr) 480px;gap:16px;align-items:start}
 .stage{position:relative;width:100%;aspect-ratio:16/9;background:#111;overflow:hidden}
 .stage video{position:absolute;left:50%;top:50%;transform-origin:center}
-.ctrl{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-top:8px}
-.ftl{position:relative;height:46px;margin-top:10px;background:var(--panel);border:1px solid var(--line);cursor:ew-resize;touch-action:none;user-select:none;overflow:hidden}
-.ftl .fticks i{position:absolute;bottom:0;width:1px;height:8px;background:#c9ceca}
-.ftl .fticks i.b{height:16px;background:#8f9792}
-.ftl .fticks span{position:absolute;bottom:18px;left:3px;font:11px var(--num);color:var(--sub);white-space:nowrap}
-.ftl .frel{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--acc)}
-.ftl .fhead{position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:var(--ink);pointer-events:none}
+/* 動画プレーヤー: 操作は動画の下端に重ねる(再生中はしばらく動かさないと隠れる) */
+.vctl{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:40px 12px 4px;background:linear-gradient(#0000,#000000a8 55%);color:#fff;transition:opacity .2s;user-select:none}
+.stage.idle .vctl{opacity:0;pointer-events:none}
+.stage.idle{cursor:none}
+.ftl{position:relative;height:28px;cursor:ew-resize;touch-action:none;overflow:hidden}
+.ftl .fticks i{position:absolute;bottom:0;width:1px;height:6px;background:#ffffff70}
+.ftl .fticks i.b{height:12px;background:#ffffffc0}
+.ftl .fticks span{position:absolute;bottom:13px;left:3px;font:11px var(--num);color:#ffffffd0;white-space:nowrap}
+.ftl .frel{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--acc2)}
+.ftl .fhead{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;pointer-events:none}
 .ftl .fhead.out{display:none}
-.tl{position:relative;height:30px;margin-top:4px;cursor:pointer;touch-action:none;user-select:none}
-.tl .tlbar{position:absolute;left:0;right:0;top:13px;height:4px;background:var(--line)}
-.tl .tlfill{height:100%;width:0;background:var(--ink)}
-.tl .tlhead{position:absolute;top:7px;width:14px;height:16px;margin-left:-7px;background:var(--ink);pointer-events:none}
-.tl #tlmarks i{position:absolute;top:4px;width:2px;height:22px;margin-left:-1px;background:#b9bfbb}
-.tl #tlmarks i::before{content:"";position:absolute;left:-4px;right:-4px;top:0;bottom:0}
-.tl #tlmarks i:hover{background:var(--sub)}
-.tl #tlmarks i.cur{width:4px;margin-left:-2px;background:var(--acc)}
-.ctrl .tm{font:15px var(--num);color:var(--sub);min-width:104px;font-variant-numeric:tabular-nums}
-.ctrl .tm b{color:var(--ink);font-weight:600}
-.ctrl .cgrp{display:flex;gap:4px}
-.ctrl .cb{width:var(--h);padding:0;font-size:14px}
-.ctrl .cb.play{background:var(--ink);border-color:var(--ink);color:#fff}
-.ctrl .rates button{min-width:52px;padding:0 6px}
-.ctrl .cright{margin-left:auto;display:flex;gap:10px;align-items:center}
+.tl{position:relative;height:16px;cursor:pointer;touch-action:none}
+.tl .tlbar{position:absolute;left:0;right:0;top:6px;height:3px;background:#ffffff4d;transition:height .1s,top .1s}
+.tl:hover .tlbar{top:5px;height:5px}
+.tl .tlfill{height:100%;width:0;background:var(--acc2)}
+.tl .tlhead{position:absolute;top:2px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--acc2);pointer-events:none;transform:scale(0);transition:transform .1s}
+.tl:hover .tlhead,.tl.drag .tlhead{transform:none}
+.tl #tlmarks i{position:absolute;top:3px;width:3px;height:9px;margin-left:-1.5px;background:#ffffffb0}
+.tl #tlmarks i::before{content:"";position:absolute;left:-4px;right:-4px;top:-3px;bottom:-3px}
+.tl #tlmarks i.cur{background:#fff;width:4px;margin-left:-2px;top:1px;height:13px}
+.vbar{display:flex;align-items:center;gap:0;height:var(--h);margin-top:2px}
+.vb{width:var(--h);height:var(--h);border:0;padding:0;background:none;color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;opacity:.9;flex:none}
+.vb:hover{opacity:1}
+.vb:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.vb svg{width:24px;height:24px;fill:currentColor}
+.vb.vtxt{width:auto;min-width:var(--h);padding:0 8px;font:600 13px var(--num)}
+.vtm{font:13px var(--num);color:#ffffffe0;margin-left:10px;white-space:nowrap}
+.vsp{flex:1}
+.vrate{position:relative}
+.rmenu{position:absolute;right:0;bottom:calc(var(--h) + 6px);min-width:112px;padding:6px 0;background:#1c1c1ceb;border-radius:8px}
+.rmenu button{display:block;width:100%;height:32px;border:0;background:none;color:#fff;text-align:left;padding:0 16px 0 30px;font:13px var(--num);cursor:pointer;position:relative}
+.rmenu button:hover{background:#ffffff26}
+.rmenu button.on::before{content:"✓";position:absolute;left:11px}
+.vbar .help{color:#fff;border-color:#ffffffa0;background:none}
+.stage:fullscreen,.stage.full{aspect-ratio:auto;width:100%;height:100%}
+.stage.full{position:fixed;inset:0;z-index:50}
 .sum{display:flex;gap:20px;align-items:baseline;flex-wrap:wrap;margin-bottom:10px}
 .sum .big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
 .hint{background:var(--soft);border-left:3px solid var(--sub);padding:6px 12px;font-size:13px;margin:8px 0}
@@ -151,12 +164,9 @@ tr.click:hover td{background:var(--soft)}
 .chip:hover{border-color:#b8b8b4}
 .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
 .chip small{opacity:.5;margin-right:4px}
-.stage .snav{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:44px;height:72px;border:0;background:#0007;color:#fff;font-size:22px;cursor:pointer;opacity:0;transition:opacity .15s}
-.stage:hover .snav{opacity:1}
 .stage.zoomed{cursor:grab}
 .stage.panning{cursor:grabbing}
 .stage .zreset{position:absolute;left:8px;top:8px;z-index:2;border:0;background:#000a;color:#fff;font:600 13px var(--num);padding:4px 9px;cursor:pointer}
-.stage .snav.l{left:0}.stage .snav.r{right:0}
 .log{background:#16191a;color:#d4d8d6;font:12px/1.5 Consolas,monospace;padding:12px;max-height:60vh;overflow:auto;white-space:pre-wrap}
 .empty{padding:40px;text-align:center;color:var(--sub)}
 /* ---- スコアボード(この画面で唯一の強い要素) ---- */
@@ -255,6 +265,14 @@ const api = async (path, body) => {
   return j;
 };
 let timer = null, keyHandler = null, keyUpHandler = null, resizeHandler = null, viewCleanup = null, routeGen = 0;
+const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const ICON = {
+  play: svg("M8 5v14l11-7z"), pause: svg("M6 5h4v14H6zM14 5h4v14h-4z"),
+  prev: svg("M6 6h2v12H6zM20 6v12l-9-6z"), next: svg("M16 6h2v12h-2zM4 6v12l9-6z"),
+  fback: svg("M14 7v10l-7-5zM16 7h2v10h-2z"), ffwd: svg("M10 7v10l7-5zM6 7h2v10H6z"),
+  replay: svg("M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"), add: svg("M11 5h2v14h-2zM5 11h14v2H5z"),
+  fs: svg("M5 5h5v2H7v3H5zM14 5h5v5h-2V7h-3zM5 14h2v3h3v2H5zM17 14h2v5h-5v-2h3z"),
+};
 const help = t => `<span class="help" data-tip="${esc(t)}">?</span>`;
 // ? にカーソルを合わせる(またはクリック)とヘルプ
 const tip = document.createElement("div"); tip.id = "tip"; document.body.appendChild(tip);
@@ -549,7 +567,7 @@ function batterSvg(bat, h) {
 }
 const RATES = [0.1, 0.25, 0.5, 1, 2];
 let RATE = RATES.includes(+localStorage.getItem("pitchcut.rate")) ? +localStorage.getItem("pitchcut.rate") : 1;
-const KEYS = "Alt+← →  前後の球(PageUp / PageDown でも)\n矢印キー  球種(一球毎の表示。一覧表示では前後の球)\nSpace  再生 / 停止\n, .  1コマ戻す / 進める\n< >  再生速度を下げる / 上げる\nR  もう一度\nA  今の位置に投球を追加\nDel  外す / 戻す\n1〜9  球種\nB  打者の左右\nホイール / + −  動画を拡大(ドラッグで移動、ダブルクリックか 0 で等倍)";
+const KEYS = "Alt+← →  前後の球(PageUp / PageDown でも)\n矢印キー  球種(一球毎の表示。一覧表示では前後の球)\nSpace  再生 / 停止\n, .  1コマ戻す / 進める\n< >  再生速度を下げる / 上げる\nR  もう一度\nF  全画面\n動画をクリック  再生 / 停止\nA  今の位置に投球を追加\nDel  外す / 戻す\n1〜9  球種\nB  打者の左右\nホイール / + −  動画を拡大(ドラッグで移動、ダブルクリックか 0 で等倍)";
 function viewReview(id, st) {
   const res = st.result, job = st.job || {};
   const pathOf = {};
@@ -583,23 +601,26 @@ function viewReview(id, st) {
       ${res.hint ? `<div class="hint">${esc(res.hint)}</div>` : ""}
       ${(res.videos || []).filter(v => v.warning).map(v => `<div class="hint">${esc(v.video)}: ${esc(v.warning)}</div>`).join("")}
       <div class="stage" id="stage"><video id="vid" preload="auto" playsinline></video>
-        <button class="snav l" id="sprev" title="前の球 (Alt+←)">◀</button><button class="snav r" id="snext" title="次の球 (Alt+→)">▶</button>
-        <button class="zreset" id="zreset" title="等倍に戻す (0 / ダブルクリック)" hidden></button></div>
-      <div class="ftl" id="ftl"><div class="fticks" id="fticks"></div><div class="frel" id="frel" title="検出したリリース"></div><div class="fhead" id="fhead"></div></div>
-      <div class="tl" id="tl" title="クリック・ドラッグで移動"><div class="tlbar"><div class="tlfill" id="tlfill"></div></div><div id="tlmarks"></div><div class="tlhead" id="tlhead"></div></div>
-      <div class="ctrl">
-        <span class="tm"><b id="now">0:00.0</b> / <span id="dur">–</span></span>
-        <span class="cgrp">
-          <button class="btn cb" id="prev" title="前の球 (Alt+←)">⏮</button>
-          <button class="btn cb" id="fback" title="1コマ戻す (,)">◀|</button>
-          <button class="btn cb play" id="play" title="再生 / 停止 (Space)">▶</button>
-          <button class="btn cb" id="ffwd" title="1コマ進める (.)">|▶</button>
-          <button class="btn cb" id="next" title="次の球 (Alt+→)">⏭</button>
-          <button class="btn cb" id="replay" title="この球をはじめから (R)">↺</button>
-        </span>
-        <span class="seg rates" id="rate" title="再生速度 (< >)">${RATES.map(r => `<button data-r="${r}">${r === 1 ? "等速" : "×" + r}</button>`).join("")}</span>
-        <span class="cright"><button class="btn" id="add" title="今の位置に投球を追加 (A)">＋ 投球を追加</button>${help(KEYS)}</span>
-      </div>
+        <button class="zreset" id="zreset" title="等倍に戻す (0 / ダブルクリック)" hidden></button>
+        <div class="vctl" id="vctl">
+          <div class="ftl" id="ftl" title="今の球の前後(クリック・ドラッグで移動)"><div class="fticks" id="fticks"></div><div class="frel" id="frel"></div><div class="fhead" id="fhead"></div></div>
+          <div class="tl" id="tl"><div class="tlbar"><div class="tlfill" id="tlfill"></div></div><div id="tlmarks"></div><div class="tlhead" id="tlhead"></div></div>
+          <div class="vbar">
+            <button class="vb" id="play" title="再生 (Space)">${ICON.play}</button>
+            <button class="vb" id="prev" title="前の球 (Alt+←)">${ICON.prev}</button>
+            <button class="vb" id="next" title="次の球 (Alt+→)">${ICON.next}</button>
+            <button class="vb" id="fback" title="1コマ戻す (,)">${ICON.fback}</button>
+            <button class="vb" id="ffwd" title="1コマ進める (.)">${ICON.ffwd}</button>
+            <button class="vb" id="replay" title="この球をはじめから (R)">${ICON.replay}</button>
+            <span class="vtm"><span id="now">0:00.0</span> / <span id="dur">–</span></span>
+            <span class="vsp"></span>
+            <button class="vb" id="add" title="今の位置に投球を追加 (A)">${ICON.add}</button>
+            <span class="vrate"><button class="vb vtxt" id="ratebtn" title="再生速度 (< >)">等速</button>
+              <div class="rmenu" id="rate" hidden>${RATES.slice().reverse().map(r => `<button data-r="${r}">${r === 1 ? "等速" : "×" + r}</button>`).join("")}</div></span>
+            <button class="vb" id="fs" title="全画面 (F)">${ICON.fs}</button>
+            ${help(KEYS)}
+          </div>
+        </div></div>
       <p class="small muted" id="vidnote"></p>
       <div class="below" id="below"></div>
     </div>
@@ -645,19 +666,38 @@ function viewReview(id, st) {
     layout();
   };
   stage.addEventListener("wheel", e => {
+    if (e.target.closest(".vctl")) return;
     e.preventDefault();
     const r = stage.getBoundingClientRect();
     zoomAt(Z * Math.exp(-e.deltaY * 0.0015), e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
   }, {passive: false});
   stage.addEventListener("pointerdown", e => {
-    if (Z === 1 || e.button !== 0 || e.target.closest("button")) return;
+    if (Z === 1 || e.button !== 0 || e.target.closest("button,.vctl")) return;
     const x0 = e.clientX - TX, y0 = e.clientY - TY;
     stage.setPointerCapture(e.pointerId); stage.classList.add("panning");
     stage.onpointermove = ev => { TX = ev.clientX - x0; TY = ev.clientY - y0; layout(); };
     stage.onpointerup = stage.onpointercancel = () => { stage.onpointermove = stage.onpointerup = stage.onpointercancel = null; stage.classList.remove("panning"); };
   });
-  stage.addEventListener("dblclick", e => { if (!e.target.closest("button")) zoomAt(1); });
+  stage.addEventListener("dblclick", e => { if (!e.target.closest("button,.vctl")) zoomAt(1); });
   $("#zreset").onclick = () => zoomAt(1);
+  // 操作の表示: マウスを動かすか止めると出し、再生中に2.5秒動かさなければ隠す
+  let idleT = 0;
+  const wake = () => {
+    stage.classList.remove("idle"); clearTimeout(idleT);
+    idleT = setTimeout(() => { if (!vid.paused && $("#rate").hidden && !$("#vctl").matches(":hover")) stage.classList.add("idle"); }, 2500);
+  };
+  stage.addEventListener("pointermove", wake);
+  stage.addEventListener("pointerleave", () => { if (!vid.paused && $("#rate").hidden) { clearTimeout(idleT); stage.classList.add("idle"); } });
+  // 動画をクリックで再生 / 停止(ドラッグで動かしたときは除く)
+  let downAt = null;
+  stage.addEventListener("pointerdown", e => {
+    downAt = e.target.closest(".vctl,button") ? null : [e.clientX, e.clientY];
+    if (!e.target.closest(".vrate")) $("#rate").hidden = true;
+  }, true);
+  stage.addEventListener("click", e => {
+    if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;
+    togglePlay();
+  });
   resizeHandler = layout; window.addEventListener("resize", layout);
   vid.onerror = () => {
     if (loaded && proxyOf[loaded] && vid.src.includes("/runs/")) {   // 確認用の動画が読めなければ元の動画で
@@ -716,9 +756,9 @@ function viewReview(id, st) {
   tl.onpointerdown = e => {
     const m = e.target.closest("[data-ti]");
     if (m) { seek(+m.dataset.ti); return; }
-    tl.setPointerCapture(e.pointerId); tlSeek(e);
+    tl.setPointerCapture(e.pointerId); tlSeek(e); tl.classList.add("drag");
     tl.onpointermove = tlSeek;
-    tl.onpointerup = tl.onpointercancel = () => tl.onpointermove = tl.onpointerup = tl.onpointercancel = null;
+    tl.onpointerup = tl.onpointercancel = () => { tl.onpointermove = tl.onpointerup = tl.onpointercancel = null; tl.classList.remove("drag"); };
   };
   // 確認用の軽い動画(解析時に作ったもの)があればそれを、なければ元の動画を再生する
   const proxyOf = {}; (res.videos || []).forEach(v => { if (v.proxy && pathOf[v.video]) proxyOf[pathOf[v.video]] = `/runs/${id}/${v.proxy}`; });
@@ -863,16 +903,26 @@ function viewReview(id, st) {
     save(); seek(P.findIndex(p => p.name === name && p.t === t), false);
   };
   $("#prev").onclick = () => seek(cur - 1);
-  $("#sprev").onclick = () => seek(cur - 1);
-  $("#snext").onclick = () => seek(cur + 1);
   $("#mode input").onchange = e => { mode = e.target.checked ? "single" : "list"; localStorage.setItem("pitchcut.mode", mode); e.target.blur(); draw(); };
   $("#next").onclick = () => seek(cur + 1);
-  $("#play").onclick = () => vid.paused ? vid.play() : vid.pause();
-  vid.onplay = () => $("#play").textContent = "❚❚"; vid.onpause = () => $("#play").textContent = "▶";
+  const togglePlay = () => vid.paused ? vid.play() : vid.pause();
+  $("#play").onclick = togglePlay;
+  vid.onplay = () => { $("#play").innerHTML = ICON.pause; $("#play").title = "一時停止 (Space)"; wake(); };
+  vid.onpause = () => { $("#play").innerHTML = ICON.play; $("#play").title = "再生 (Space)"; wake(); };
+  // 全画面: 使えないときはウィンドウいっぱいに広げる
+  $("#fs").onclick = () => {
+    if (document.fullscreenElement) return document.exitFullscreen();
+    if (stage.classList.contains("full")) { stage.classList.remove("full"); return layout(); }
+    const css = () => { stage.classList.add("full"); layout(); };
+    stage.requestFullscreen ? stage.requestFullscreen().catch(css) : css();
+  };
+  document.onfullscreenchange = () => setTimeout(layout, 50);
   $("#replay").onclick = () => seek(cur);
   const setRate = r => { RATE = r; vid.playbackRate = r; localStorage.setItem("pitchcut.rate", r);
+    $("#ratebtn").textContent = r === 1 ? "等速" : "×" + r;
     $("#rate").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.r === r)); };
-  $("#rate").querySelectorAll("button").forEach(b => b.onclick = () => setRate(+b.dataset.r));
+  $("#ratebtn").onclick = () => { $("#rate").hidden = !$("#rate").hidden; };
+  $("#rate").querySelectorAll("button").forEach(b => b.onclick = () => { setRate(+b.dataset.r); $("#rate").hidden = true; });
   setRate(RATE);
   // コマ送り: 1コマの長さは再生中に実際のフレーム間隔から測る(測れるまでは 30fps とみなす)
   lastMT = null;
@@ -929,6 +979,8 @@ function viewReview(id, st) {
     else if (e.key === ".") step(1);
     else if (e.key === "<" || e.key === ">") { const k = RATES.indexOf(RATE) + (e.key === ">" ? 1 : -1); if (RATES[k]) setRate(RATES[k]); }
     else if (e.key === "r" || e.key === "R") seek(cur);
+    else if (e.key === "f" || e.key === "F") $("#fs").click();
+    else if (e.key === "Escape" && $("#stage")?.classList.contains("full")) $("#fs").click();
     else if (e.key === "+" || e.key === ";") zoomAt(Z * 1.25);
     else if (e.key === "-") zoomAt(Z / 1.25);
     else if (e.key === "0") zoomAt(1);
