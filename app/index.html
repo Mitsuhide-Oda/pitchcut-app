@@ -23,6 +23,20 @@ nav a:hover{color:var(--ink)}
 nav a.on{color:var(--ink);background:var(--soft);font-weight:600}
 main{padding:20px;max-width:1500px;margin:0 auto}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.game .ghead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.game .ghead h2{margin:0}
+.gm{margin:10px 0 4px}
+.gm h3{font-size:13px;font-weight:600;margin:0 0 2px}
+.gm svg{width:100%;height:auto;display:block}
+.gm .grid{stroke:var(--line);stroke-width:1}
+.gm .sep{stroke:var(--soft);stroke-width:1}
+.gm .ax{font-size:12px;fill:var(--sub);font-variant-numeric:tabular-nums}
+.gm .pt{fill:#a9b0ac;stroke:#fff;stroke-width:1.5;cursor:pointer}
+.gm .pt:hover{fill:var(--ink)}
+.gm .md{fill:none;stroke:var(--acc);stroke-width:2}
+.gm .mdp{fill:var(--acc);stroke:#fff;stroke-width:2}
+.gtbl{margin-top:12px}.gtbl summary{cursor:pointer;color:var(--sub);font-size:13px}
+.gtbl table{margin-top:8px;font-variant-numeric:tabular-nums}
 h2{font-size:15px;margin:0 0 12px}
 .muted{color:var(--sub)}
 .small{font-size:12px}
@@ -297,8 +311,8 @@ const showTip = h => {
   tip.style.top = (r.bottom + 6 + th > innerHeight ? r.top - 6 - th : r.bottom + 6) + "px";
 };
 const hideTip = () => { tip.style.display = "none"; pinned = null; };
-document.addEventListener("mouseover", e => { const h = e.target.closest?.(".help"); if (h) showTip(h); });
-document.addEventListener("mouseout", e => { const h = e.target.closest?.(".help"); if (h && h !== pinned) tip.style.display = "none"; });
+document.addEventListener("mouseover", e => { const h = e.target.closest?.(".help, .gm circle"); if (h) showTip(h); });
+document.addEventListener("mouseout", e => { const h = e.target.closest?.(".help, .gm circle"); if (h && h !== pinned) tip.style.display = "none"; });
 document.addEventListener("click", e => { const h = e.target.closest(".help");
   if (h) { if (pinned === h) hideTip(); else { pinned = h; showTip(h); } } else if (pinned) hideTip(); });
 function clearView() {
@@ -316,6 +330,7 @@ function route() {
   $("#nav-new").classList.toggle("on", h === "#new");
   $("#nav-runs").classList.toggle("on", h.startsWith("#run"));
   if (h.startsWith("#run/")) return viewRun(h.slice(5));
+  if (h.startsWith("#game/")) return viewGame(decodeURIComponent(h.slice(6)));
   if (h === "#runs") return viewRuns();
   return viewNew();
 }
@@ -414,19 +429,77 @@ async function viewRuns() {
   if (g !== routeGen) return;
   if (!runs.length) { $("#tbl").innerHTML = `<div class="empty">まだ結果がありません</div>`; return; }
   $("#tbl").innerHTML = `<table><tr><th>日付</th><th>イニング</th><th>動画</th><th>結果</th><th></th><th>確認</th><th></th></tr>` +
-    runs.map(r => `<tr class="click" data-id="${esc(r.id)}"><td>${esc(r.date)}</td><td>${esc(r.inning)}</td>
+    runs.map((r, i) => `<tr class="click" data-id="${esc(r.id)}"><td>${esc(r.date)}${r.date && (i === 0 || runs[i - 1].date !== r.date) ?
+      ` <a class="btn small" data-game="${esc(r.date)}" href="#game/${encodeURIComponent(r.date)}" title="この試合の投球動作と球速を、イニングごとに見る">動作</a>` : ""}</td><td>${esc(r.inning)}</td>
       <td class="small">${esc(r.files.join(", "))}</td><td>${esc(r.summary || "")}</td>
       <td>${r.status === "running" ? `<span class="badge">解析中</span>` : r.status === "failed" ? `<span class="badge b-ng">失敗</span>` :
         r.match ? `<span class="badge b-ok">一致</span>` : r.match === false ? `<span class="badge b-ng">要確認</span>` : ""}</td>
       <td>${r.reviewed ? `<span class="badge">確認済み</span>` : ""}</td>
       <td>${r.status === "running" ? "" : `<button class="btn" data-delrun title="この結果と確認用の動画を削除(元の動画は消しません)">削除</button>`}</td></tr>`).join("") + `</table>`;
   $("#tbl").querySelectorAll("tr.click").forEach(tr => tr.onclick = e => {
+    if (e.target.closest("[data-game]")) return;
     if (!e.target.closest("[data-delrun]")) { location.hash = "#run/" + tr.dataset.id; return; }
     const r = runs.find(x => x.id === tr.dataset.id);
     if (!confirm(`${r.date} ${r.inning} の結果を削除します。入力した球種・コースも消えます(元の動画は消えません)。`)) return;
     api(`/api/runs/${tr.dataset.id}/delete`, {}).then(viewRuns).catch(err => alert(err.message));
   });
   if (runs.some(r => r.status === "running")) timer = setTimeout(viewRuns, 3000);
+}
+
+/* ---------- 試合の投球動作 ---------- */
+const GM = [
+  {k: "kmh", lab: "球速", unit: "km/h", dg: 0, tip: "ボールの軌跡から求めた球速の目安"},
+  {k: "top_h", lab: "トップの手の高さ", dg: 2, tip: "着地のあと、投げる手がいちばん高く上がったときの高さ。立ったときの鼻〜足首を 1 とする"},
+  {k: "elb_p", lab: "着地の肘の高さ", dg: 2, tip: "足が着地したとき、投げる側の肘が肩よりどれだけ上か。胴の長さを 1 とする(肩より下ならマイナス)"},
+  {k: "rel_h", lab: "リリースの手の高さ", dg: 2, tip: "腕を振り切ったときの手首の高さ。1コマのずれで動くので、点のばらつきが大きめ"},
+  {k: "stride", lab: "踏み出し", dg: 2, tip: "着地したときの両足首の間の長さ。立ったときの鼻〜足首を 1 とする"},
+];
+async function viewGame(date) {
+  $("#main").innerHTML = `<div class="empty">読み込み中…</div>`;
+  const g = routeGen;
+  let inns;
+  try { inns = await api("/api/game?date=" + encodeURIComponent(date)); } catch (e) { if (g === routeGen) $("#main").innerHTML = `<div class="panel hint">${esc(e.message)}</div>`; return; }
+  if (g !== routeGen) return;
+  $("#nav-runs").classList.add("on");
+  const types = [...new Set(inns.flatMap(x => x.pitches.map(p => p.type)).filter(Boolean))];
+  let ty = "";
+  const med = a => { const b = [...a].sort((x, y) => x - y), n = b.length; return n ? (n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2) : null; };
+  const draw = () => {
+    const sel = p => !ty || p.type === ty;
+    const W = 1200, H = 130, L = 56, Rr = 12, T = 12, B = 26, n = inns.length, bw = (W - L - Rr) / Math.max(n, 1);
+    const charts = GM.map(m => {
+      const pts = inns.flatMap((x, j) => { const ps = x.pitches.filter(p => sel(p) && p[m.k] != null);
+        return ps.map((p, q) => ({x: L + bw * j + bw * (0.15 + 0.7 * (ps.length > 1 ? q / (ps.length - 1) : 0.5)), v: p[m.k], p, inn: x})); });
+      if (!pts.length) return `<section class="gm"><h3>${m.lab} ${help(m.tip)}</h3><div class="muted small">測れた球がありません</div></section>`;
+      const vs = pts.map(d => d.v).sort((a, b) => a - b);
+      let lo = vs[Math.floor(vs.length * 0.02)], hi = vs[Math.ceil(vs.length * 0.98) - 1];
+      const pad = (hi - lo) * 0.15 || Math.abs(hi) * 0.05 || 1; lo -= pad; hi += pad;
+      const y = v => T + (H - T - B) * (1 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo));
+      const ticks = [lo + pad, (lo + hi) / 2, hi - pad];
+      const meds = inns.map((x, j) => { const a = x.pitches.filter(p => sel(p) && p[m.k] != null).map(p => p[m.k]);
+        return a.length >= 3 ? {x: L + bw * (j + 0.5), v: med(a), n: a.length, inn: x} : null; });
+      const line = meds.filter(Boolean).map((d, i) => `${i ? "L" : "M"}${d.x.toFixed(1)} ${y(d.v).toFixed(1)}`).join("");
+      return `<section class="gm"><h3>${m.lab}${m.unit ? ` <span class="muted">(${m.unit})</span>` : ""} ${help(m.tip)}</h3>
+        <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(m.lab)}のイニングごとの変化">
+          ${ticks.map(t => `<line class="grid" x1="${L}" x2="${W - Rr}" y1="${y(t)}" y2="${y(t)}"/><text class="ax" x="${L - 8}" y="${y(t) + 4}" text-anchor="end">${t.toFixed(m.dg)}</text>`).join("")}
+          ${inns.map((x, j) => `<text class="ax" x="${L + bw * (j + 0.5)}" y="${H - 8}" text-anchor="middle">${esc(x.inning.replace(/[表裏]$/, ""))}</text>` +
+            (j ? `<line class="sep" x1="${L + bw * j}" x2="${L + bw * j}" y1="${T}" y2="${H - B}"/>` : "")).join("")}
+          ${pts.map(d => `<circle class="pt" cx="${d.x.toFixed(1)}" cy="${y(d.v).toFixed(1)}" r="4" data-tip="${esc(`${d.inn.inning} ${d.p.i}球目${d.p.type ? " " + d.p.type : ""}\n${m.lab} ${d.v.toFixed(m.dg)}`)}" data-run="${esc(d.inn.id)}"/>`).join("")}
+          <path class="md" d="${line}"/>
+          ${meds.filter(Boolean).map(d => `<circle class="mdp" cx="${d.x}" cy="${y(d.v)}" r="5" data-tip="${esc(`${d.inn.inning} の真ん中の値(${d.n}球)\n${m.lab} ${d.v.toFixed(m.dg)}`)}"/>`).join("")}
+        </svg></section>`;
+    }).join("");
+    const rows = inns.map(x => { const ps = x.pitches.filter(sel);
+      return `<tr><td>${esc(x.inning)}</td><td>${ps.length}</td>${GM.map(m => { const v = med(ps.map(p => p[m.k]).filter(v => v != null)); return `<td>${v == null ? "" : v.toFixed(m.dg)}</td>`; }).join("")}</tr>`; }).join("");
+    $("#gcharts").innerHTML = charts + `<details class="gtbl"><summary>イニングごとの真ん中の値(表)</summary><table><tr><th>イニング</th><th>球数</th>${GM.map(m => `<th>${m.lab}</th>`).join("")}</tr>${rows}</table></details>`;
+    $("#gcharts").querySelectorAll("circle.pt").forEach(c => c.onclick = () => location.hash = "#run/" + c.dataset.run);
+  };
+  $("#main").innerHTML = `<div class="panel game">
+    <div class="ghead"><h2>${esc(date)} 投球動作 ${help("点は1球ずつ、緑の線はイニングごとの真ん中の値(3球以上あるイニングだけ)。\n同じ試合の中で比べてください。撮影位置が違う試合どうしは比べられません。\n体の大きさで割った値なので、単位はありません。点を押すと、そのイニングの確認画面を開きます。")}</h2>
+      ${types.length ? `<div class="seg" id="gty"><button class="on" data-t="">すべて</button>${types.map(t => `<button data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>` : ""}</div>
+    <div id="gcharts"></div></div>`;
+  $("#gty")?.querySelectorAll("button").forEach(b => b.onclick = () => { ty = b.dataset.t; $("#gty").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); draw(); });
+  draw();
 }
 
 /* ---------- 解析中 / 確認 ---------- */

@@ -195,6 +195,31 @@ def list_runs():
     return out
 
 
+def game_mech(date):
+    """その日の試合の各イニングについて、1球ごとの投球動作・球速・球種(確認画面で入れたもの)"""
+    out, seen = [], {}
+    # 同じイニングを何度か解析したときは、確認済みのもの → 新しいもの を1つだけ使う
+    runs = [r for r in list_runs() if r["date"] == date and r["status"] == "done"]
+    for r in sorted(runs, key=lambda r: (not r["reviewed"], -(r.get("created") or 0))):
+        if r["inning"] in seen: continue
+        seen[r["inning"]] = r
+    for r in seen.values():
+        st = job_state(r["id"])
+        res, rv = st["result"] or {}, st["review"] or {}
+        rvp = {f"{p.get('name')}|{float(p.get('t', 0)):.2f}": p for p in rv.get("pitches", [])}
+        ps = []
+        for i, p in enumerate(res.get("pitches", [])):
+            q = rvp.get(f"{p.get('name')}|{float(p['t']):.2f}", {})
+            if q.get("del"): continue
+            m = p.get("mech") or {}
+            ps.append({"i": i + 1, "type": q.get("type") or "", "kmh": (p.get("track") or {}).get("kmh"),
+                       **({k: m.get(k) for k in ("top_h", "rel_h", "elb_p", "stride", "lift", "tilt")} if m.get("conf", 0) >= 0.5 else {})})
+        m = re.match(r"\d+", r["inning"] or "")
+        out.append({"id": r["id"], "inning": r["inning"], "no": int(m[0]) if m else 0, "pitches": ps})
+    out.sort(key=lambda x: x["no"])
+    return out
+
+
 def inside(path, root):
     try:
         return os.path.commonpath([os.path.realpath(path), os.path.realpath(root)]) == os.path.realpath(root)
@@ -246,6 +271,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(list_videos())
             if u.path == "/api/runs":
                 return self.send_json(list_runs())
+            if u.path == "/api/game":
+                return self.send_json(game_mech(q["date"]))
             m = re.match(r"^/api/runs/([\w]+)$", u.path)
             if m:
                 st = job_state(m.group(1))
