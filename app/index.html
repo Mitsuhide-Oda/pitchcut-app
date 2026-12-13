@@ -38,7 +38,7 @@ kbd{border:1px solid #555;border-bottom-width:2px;border-radius:3px;padding:0 4p
 .help:hover{color:var(--ink);border-color:var(--ink)}
 #tip{position:fixed;z-index:50;display:none;max-width:300px;white-space:pre-line;background:var(--ink);color:#fff;font-size:12px;line-height:1.7;padding:7px 10px;border-radius:3px;pointer-events:none}
 
-/* 解析する */
+/* 解析 */
 .new{display:grid;grid-template-columns:300px 1fr;gap:16px;align-items:start}
 .folders{max-height:calc(100vh - 110px);overflow:auto;padding:6px}
 .froot{display:flex;align-items:center;gap:8px;padding:2px 4px 10px 10px}
@@ -140,7 +140,7 @@ tr.click:hover td{background:var(--soft)}
 .bslot{width:100px;display:flex;justify-content:center;color:#c4c7c5}
 .bslot.sm{width:30px}
 .bslot svg{display:block}
-/* 1球ずつ */
+/* 一球毎 */
 .card .head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
 .card .nav{width:var(--h);padding:0;font-size:14px}
 .card .count{text-align:center}
@@ -179,7 +179,7 @@ tr.click:hover td{background:var(--soft)}
 .review{gap:0 16px}
 .review>.panel{padding:14px 16px}
 .stage{background:#111}
-/* 1球ずつ */
+/* 一球毎 */
 .card .count b{font-size:38px;font-weight:600;font-variation-settings:"wdth" 75;line-height:1}
 .card .count .of{font:20px var(--num);color:var(--sub)}
 
@@ -198,6 +198,14 @@ tr.click:hover td{background:var(--soft)}
 .bslot{color:#c2c9c5}
 header h1{font:700 18px var(--num);letter-spacing:.06em}
 header h1 .lp{color:var(--acc)}
+.sw{display:inline-flex;align-items:center;gap:8px;height:var(--h);cursor:pointer;user-select:none;font-size:13px;font-weight:600;flex:none}
+.sw input{position:absolute;opacity:0;width:0;height:0;margin:0}
+.sw .track{position:relative;width:36px;height:20px;border-radius:10px;background:#c9cfcb;transition:background .15s}
+.sw .track::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw input:checked+.track{background:var(--acc)}
+.sw input:checked+.track::after{transform:translateX(16px)}
+.sw input:focus-visible+.track{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.sw .track,.sw .track::after{transition:none}}
 .pad{display:block;margin:0 auto;user-select:none;max-height:340px}
 .pad .arw{cursor:pointer}
 .pad .arw .blk{fill:#fff;stroke:#c9ceca;stroke-width:1.5}
@@ -231,7 +239,7 @@ header h1 .lp{color:var(--acc)}
 <body>
 <header>
   <h1><span class="lp">P</span>ITCHCUT</h1>
-  <nav><a href="#new" id="nav-new">解析する</a><a href="#runs" id="nav-runs">結果一覧</a></nav>
+  <nav><a href="#new" id="nav-new">解析</a><a href="#runs" id="nav-runs">結果一覧</a></nav>
   <div id="hdr-run"></div>
 </header>
 <main id="main"></main>
@@ -541,7 +549,7 @@ function batterSvg(bat, h) {
 }
 const RATES = [0.1, 0.25, 0.5, 1, 2];
 let RATE = RATES.includes(+localStorage.getItem("pitchcut.rate")) ? +localStorage.getItem("pitchcut.rate") : 1;
-const KEYS = "Alt+← →  前後の球(PageUp / PageDown でも)\n矢印キー  球種(1球ずつ表示。一覧表示では前後の球)\nSpace  再生 / 停止\n, .  1コマ戻す / 進める\n< >  再生速度を下げる / 上げる\nR  もう一度\nA  今の位置に投球を追加\nDel  外す / 戻す\n1〜9  球種\nB  打者の左右\nホイール / + −  動画を拡大(ドラッグで移動、ダブルクリックか 0 で等倍)";
+const KEYS = "Alt+← →  前後の球(PageUp / PageDown でも)\n矢印キー  球種(一球毎の表示。一覧表示では前後の球)\nSpace  再生 / 停止\n, .  1コマ戻す / 進める\n< >  再生速度を下げる / 上げる\nR  もう一度\nA  今の位置に投球を追加\nDel  外す / 戻す\n1〜9  球種\nB  打者の左右\nホイール / + −  動画を拡大(ドラッグで移動、ダブルクリックか 0 で等倍)";
 function viewReview(id, st) {
   const res = st.result, job = st.job || {};
   const pathOf = {};
@@ -597,7 +605,7 @@ function viewReview(id, st) {
     </div>
     <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-        <span class="seg" id="mode"><button data-m="list">一覧</button><button data-m="single">1球ずつ</button></span>
+        <label class="sw" id="mode"><input type="checkbox" role="switch"><span class="track"></span>一球毎</label>
         <span class="muted small" id="saved" style="margin-left:auto;margin-right:10px"></span>
         <button class="btn primary" id="csv">CSV 書き出し</button>
       </div>
@@ -754,7 +762,7 @@ function viewReview(id, st) {
     const m = res.n_rec != null && alive().length === res.n_rec;
     const d = alive().length - (res.n_rec ?? 0);
     $("#badge").innerHTML = res.n_rec == null ? "" : m ? `<span class="lamp on"><i></i>一致</span>` : `<span class="lamp off"><i></i>${d > 0 ? d + " 球多い" : -d + " 球少ない"}</span>`;
-    $("#mode").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.m === mode));
+    $("#mode input").checked = mode === "single";
   };
   const draw = () => { $("#main .review")?.classList.toggle("single", mode === "single"); mode === "single" ? drawCard() : drawList(); };
   const noOf = i => P[i].del ? null : P.slice(0, i + 1).filter(p => !p.del).length;
@@ -857,7 +865,7 @@ function viewReview(id, st) {
   $("#prev").onclick = () => seek(cur - 1);
   $("#sprev").onclick = () => seek(cur - 1);
   $("#snext").onclick = () => seek(cur + 1);
-  $("#mode").querySelectorAll("button").forEach(b => b.onclick = () => { mode = b.dataset.m; localStorage.setItem("pitchcut.mode", mode); draw(); });
+  $("#mode input").onchange = e => { mode = e.target.checked ? "single" : "list"; localStorage.setItem("pitchcut.mode", mode); e.target.blur(); draw(); };
   $("#next").onclick = () => seek(cur + 1);
   $("#play").onclick = () => vid.paused ? vid.play() : vid.pause();
   vid.onplay = () => $("#play").textContent = "❚❚"; vid.onpause = () => $("#play").textContent = "▶";
@@ -906,7 +914,7 @@ function viewReview(id, st) {
       seek(cur + (e.key === "ArrowRight" || e.key === "PageDown" ? 1 : -1));
       e.preventDefault(); return;
     }
-    // 1球ずつ表示の矢印キーは球種(同時押しで斜め)
+    // 一球毎の表示の矢印キーは球種(同時押しで斜め)
     if (e.key.startsWith("Arrow")) held.add(e.key);
     if (mode === "single" && P[cur] && e.key.startsWith("Arrow")) {
       if (!e.repeat) {
