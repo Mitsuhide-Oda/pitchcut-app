@@ -64,21 +64,26 @@ def examples(runs_dir, pitcher, seed=None):
 
 
 def suggest(ex, feats, run_id):
-    """各球の候補 {キー: {"type", "conf", "kmh", "bend"}}。自分自身の入力は使わない"""
-    counts = {}
-    for e in ex: counts[e[2]] = counts.get(e[2], 0) + 1
-    ok = [e for e in ex if counts[e[2]] >= MIN_EXAMPLES]
+    """各球の候補 {キー: {"type", "conf", "kmh", "bend"}}。自分自身の入力は使わない。
+    球種ごとに球速と曲がりの平均・ばらつきを求め、いちばん当てはまる球種を選ぶ(数の多い球種に引っぱられない)"""
+    S = np.array(SCALE)
     out = {}
     for k, (kmh, bend) in feats.items():
         r = {"kmh": kmh, "bend": bend}
-        cand = [e for e in ok if e[3] != f"{run_id}/{k}"]
-        if len({e[2] for e in cand}) >= 1 and cand:
-            d = np.array([np.hypot((e[0] - kmh) / SCALE[0], (e[1] - bend) / SCALE[1]) for e in cand])
-            idx = np.argsort(d)[:K]
-            votes = {}
-            for i in idx: votes[cand[i][2]] = votes.get(cand[i][2], 0) + 1 / (1 + d[i])
-            t = max(votes, key=votes.get)
-            r.update(type=t, conf=round(votes[t] / sum(votes.values()), 2))
+        by = {}
+        for e in ex:
+            if e[3] != f"{run_id}/{k}": by.setdefault(e[2], []).append((e[0], e[1]))
+        sc = {}
+        for t, a in by.items():
+            if len(a) < MIN_EXAMPLES: continue
+            a = np.array(a) / S
+            m, sd = a.mean(0), np.maximum(a.std(0), 0.5)
+            z = (np.array([kmh, bend]) / S - m) / sd
+            sc[t] = float(-0.5 * (z ** 2).sum() - np.log(sd).sum())
+        if sc:
+            t = max(sc, key=sc.get)
+            p = np.exp(np.array(list(sc.values())) - sc[t])
+            r.update(type=t, conf=round(float(1 / p.sum()), 2))
         out[k] = r
     return out
 
