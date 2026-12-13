@@ -78,7 +78,7 @@ tr.click:hover td{background:var(--soft)}
 .vctl{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:40px 12px 4px;background:linear-gradient(#0000,#000000a8 55%);color:#fff;transition:opacity .2s;user-select:none}
 .stage.idle .vctl{opacity:0;pointer-events:none}
 .stage.idle{cursor:none}
-.ftl{position:relative;height:28px;cursor:ew-resize;touch-action:none;overflow:hidden}
+.ftl{position:relative;height:28px;margin-bottom:8px;background:#ffffff1a;cursor:ew-resize;touch-action:none;overflow:hidden}
 .ftl .fticks i{position:absolute;bottom:0;width:1px;height:6px;background:#ffffff70}
 .ftl .fticks i.b{height:12px;background:#ffffffc0}
 .ftl .fticks span{position:absolute;bottom:13px;left:3px;font:11px var(--num);color:#ffffffd0;white-space:nowrap}
@@ -91,9 +91,9 @@ tr.click:hover td{background:var(--soft)}
 .tl .tlfill{height:100%;width:0;background:var(--acc2)}
 .tl .tlhead{position:absolute;top:2px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--acc2);pointer-events:none;transform:scale(0);transition:transform .1s}
 .tl:hover .tlhead,.tl.drag .tlhead{transform:none}
-.tl #tlmarks i{position:absolute;top:3px;width:3px;height:9px;margin-left:-1.5px;background:#ffffffb0}
-.tl #tlmarks i::before{content:"";position:absolute;left:-4px;right:-4px;top:-3px;bottom:-3px}
-.tl #tlmarks i.cur{background:#fff;width:4px;margin-left:-2px;top:1px;height:13px}
+.tl #tlmarks i{position:absolute;top:5px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:#ffffffb0}
+.tl #tlmarks i::before{content:"";position:absolute;left:-4px;right:-4px;top:-4px;bottom:-4px}
+.tl #tlmarks i.cur{background:#fff;width:9px;height:9px;margin-left:-4.5px;top:3px}
 .vbar{display:flex;align-items:center;gap:0;height:var(--h);margin-top:2px}
 .vb{width:var(--h);height:var(--h);border:0;padding:0;background:none;color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;opacity:.9;flex:none}
 .vb:hover{opacity:1}
