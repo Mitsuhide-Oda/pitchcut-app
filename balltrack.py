@@ -1,0 +1,169 @@
+"""投球の軌跡を動画から取る。カメラは固定(手ぶれは補正)なので、3コマ差分で動く小さな明るい点を拾い、
+マウンドからホームへ向かう点列をつなぐ。結果は確認画面で動画に重ねて描くのと、リリース時刻・球速の目安に使う。"""
+import json, subprocess
+import numpy as np, cv2
+
+SC = 0.75            # 処理する大きさ(1920 幅なら 1440)
+MOUND_HOME_M = 18.44  # 投手板から本塁まで(m)
+NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def probe(video):
+    p = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate",
+                        "-of", "json", video], capture_output=True, text=True, creationflags=NOWIN)
+    s = json.loads(p.stdout)["streams"][0]
+    num, den = map(int, s["r_frame_rate"].split("/"))
+    return s["width"], s["height"], num / den
+
+
+def read_gray(video, t0, dur, rotate=None, size=None):
+    w, h, fps = size or probe(video)
+    if rotate in ("ccw", "cw"): w, h = h, w
+    W, H = int(w * SC) // 2 * 2, int(h * SC) // 2 * 2
+    vf = {"ccw": "transpose=2,", "cw": "transpose=1,"}.get(rotate or "", "")
+    r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(t0, 0):.3f}", "-i", video, "-t", f"{dur:.3f}",
+                        "-vf", f"{vf}scale={W}:{H}", "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True, creationflags=NOWIN)
+    a = np.frombuffer(r.stdout, np.uint8)
+    n = len(a) // (W * H)
+    return a[:n * W * H].reshape(n, H, W), fps
+
+
+def stabilize(F):
+    out, acc = [F[0]], np.zeros(2)
+    small = [cv2.resize(f, None, fx=0.25, fy=0.25).astype(np.float32) for f in F]
+    for k in range(1, len(F)):
+        (dx, dy), _ = cv2.phaseCorrelate(small[k - 1], small[k])
+        acc += (dx * 4, dy * 4)
+        M = np.float32([[1, 0, -acc[0]], [0, 1, -acc[1]]])
+        out.append(cv2.warpAffine(F[k], M, (F.shape[2], F.shape[1]), borderMode=cv2.BORDER_REPLICATE))
+    return np.array(out)
+
+
+def cands(F, k, thr=12):
+    """コマ k で動いている小さな明るい点(人の動きの一部は除く)"""
+    a, b, c = F[k - 1].astype(np.int16), F[k].astype(np.int16), F[k + 1].astype(np.int16)
+    d = np.minimum(np.abs(b - a), np.abs(b - c))
+    loc = cv2.medianBlur(F[k], 7).astype(np.int16)
+    m = ((d > thr) & (b - loc > 14) & (b > 120)).astype(np.uint8)
+    n, lab, st, cen = cv2.connectedComponentsWithStats(m, 8)
+    big = cv2.dilate((d > thr).astype(np.uint8), np.ones((5, 5), np.uint8))
+    nb, lb, sb, _ = cv2.connectedComponentsWithStats(big, 8)
+    out = []
+    for i in range(1, n):
+        x, y, w, h, area = st[i]
+        if area > 40 or w > 10 or h > 10: continue
+        j = lb[y, x]
+        if j and (sb[j][2] > 24 or sb[j][3] > 24): continue
+        out.append((float(cen[i][0]), float(cen[i][1])))
+    return out
+
+
+def home_of(F, mound, k0):
+    """打者のいる場所: 投球後(スイング)の動きが集まる所。マウンドのまわりと奥は除く"""
+    e = np.zeros(F.shape[1:], np.float32)
+    for k in range(k0 + 8, min(k0 + 34, len(F) - 1)):
+        e += cv2.absdiff(F[k], F[k - 1]).astype(np.float32)
+    e = cv2.GaussianBlur(e, (0, 0), 25)
+    H, W = e.shape
+    yy, xx = np.mgrid[0:H, 0:W]
+    e[np.hypot(xx - mound[0], yy - mound[1]) < 0.12 * W] = 0
+    e[: max(int(mound[1] - 0.05 * H), 0)] = 0
+    y, x = np.unravel_index(np.argmax(e), e.shape)
+    return np.array([float(x), float(y)])
+
+
+def smooth_ok(pts):
+    """本物の投球は放物線にほぼ乗り、1コマごとの進み方もそろう。フェンスや人の動きを拾った線はがたつく。
+    pts: [(秒または k, x, y), ...]"""
+    P = np.array(pts, float)
+    if len(P) < 5: return False
+    t = P[:, 0] - P[0, 0]; x, y = P[:, 1], P[:, 2]
+    span = np.hypot(x[-1] - x[0], y[-1] - y[0])
+    if span <= 0: return False
+    res = max(np.sqrt(np.mean((np.polyval(np.polyfit(t, a, 2), t) - a) ** 2)) for a in (x, y)) / span
+    d = np.hypot(np.diff(x), np.diff(y)) / np.maximum(np.diff(t), 1e-6)
+    return res <= 0.012 and np.std(d) / np.mean(d) <= 0.4
+
+
+def link_pitch(C, mound, home):
+    """マウンド〜ホームの帯の中で、ホームへ向かう一番長い点列 [(k, x, y)]。ホームの手前で打ち切る"""
+    v = home - mound
+    L = np.linalg.norm(v)
+    if L < 50: return []
+    f = v / L
+    side = lambda q: abs(q[0] * f[1] - q[1] * f[0])
+    best = []
+    for k in range(len(C) - 3):
+        for (x0, y0) in C[k]:
+            p0 = np.array([x0, y0]) - mound
+            if not (-20 < p0 @ f < 0.5 * L) or side(p0) > 0.09 * L: continue
+            tr = [(k, x0, y0)]
+            for kk in range(k + 1, min(k + 25, len(C))):
+                px, py = tr[-1][1], tr[-1][2]
+                nx = [(x, y) for x, y in C[kk]
+                      if 4 < np.array([x - px, y - py]) @ f < 90 and side((x - px, y - py)) < 18
+                      and (np.array([x, y]) - mound) @ f < 0.95 * L]
+                if nx:
+                    x, y = min(nx, key=lambda q: side((q[0] - px, q[1] - py)))
+                    tr.append((kk, x, y))
+                elif kk - tr[-1][0] > 2:
+                    break
+            if len(tr) > len(best) and smooth_ok(tr): best = tr
+    return best if len(best) >= 5 else []
+
+
+def mounds_of(info):
+    """動画の解析結果から、区間ごとのマウンド位置の列"""
+    return info.get("mounds") or ([info["mound"]] if info.get("mound") else [])
+
+
+def track_pitches(video, times, rotate, mounds, log=None):
+    """times: リリース時刻(秒)の列。mounds: 区間ごとのマウンド位置(mounds_of)。返り値: 各球について None か
+    {'pts': [[秒, x, y], ...](x, y は回転後の画面に対する 0〜1), 'release': 秒, 'kmh': 球速の目安}"""
+    if not mounds: return [None] * len(times)
+    size = probe(video)
+    fps = size[2]
+    def mound_at(t):
+        for i, d in enumerate(mounds):
+            a, b = d.get("segment") or (0, 1e9)
+            if a - 1 <= t <= b + 1: return i
+        return min(range(len(mounds)), key=lambda i: min(abs(t - x) for x in (mounds[i].get("segment") or (0, 0))))
+    pre, post = 0.3, 1.3
+    data = []
+    for t in times:
+        mi = mound_at(t)
+        m = np.array([mounds[mi]["x"], mounds[mi]["y"]], float) * SC
+        try:
+            F, fps = read_gray(video, t - pre, pre + post, rotate, size)
+            if len(F) < 20: data.append(None); continue
+            F = stabilize(F)
+            k0 = int(round(pre * fps))
+            home = home_of(F, m, k0)
+            C = [[]] + [cands(F, k) for k in range(1, len(F) - 1)] + [[]]
+            data.append((t, F.shape, home, C, mi, m))
+        except Exception as e:
+            if log: log(f"    軌跡: {e}")
+            data.append(None)
+    # 打者の位置は区間ごとにほぼ同じなので、外れたものは中央値で置き換える
+    hmed = {}
+    for mi in {d[4] for d in data if d}:
+        hmed[mi] = np.median([d[2] for d in data if d and d[4] == mi], axis=0)
+    out = []
+    for d in data:
+        if not d: out.append(None); continue
+        t, shape, home, C, mi, m = d
+        H, W = shape[1], shape[2]
+        if np.linalg.norm(home - hmed[mi]) > 0.15 * W: home = hmed[mi]
+        tr = link_pitch(C, m, home)
+        if not tr: out.append(None); continue
+        t0 = max(t - pre, 0)
+        pts = [[round(t0 + k / fps, 3), round(x / W, 4), round(y / H, 4)] for k, x, y in tr]
+        f = (home - m) / np.linalg.norm(home - m)
+        frac = ((np.array(tr[-1][1:]) - np.array(tr[0][1:])) @ f) / np.linalg.norm(home - m)
+        dt = (tr[-1][0] - tr[0][0]) / fps
+        kmh = round(frac * MOUND_HOME_M / dt * 3.6) if dt > 0 else None
+        if not (kmh and 75 <= kmh <= 165):   # 投球ではありえない速さ: 別のものを拾っている
+            out.append(None); continue
+        out.append({"pts": pts, "release": round(pts[0][0] - 1 / fps, 2), "kmh": kmh,
+                    "home": [round(float(home[0] / W), 4), round(float(home[1] / H), 4)]})
+    return out

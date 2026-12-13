@@ -516,13 +516,22 @@ def main(argv=None):
                 log("    注意: " + more["warning"])
         log(f"    投球と判定: {len(ev)} 球")
         info["pitches"] = len(ev)
+        if ev and a.mode != "audio":
+            try:
+                import balltrack
+                tr = balltrack.track_pitches(video, [e["t"] for e in ev], info.get("rotate"), balltrack.mounds_of(info), log)
+                for e, x in zip(ev, tr):
+                    if x: e["track"] = x
+                log(f"    投球の軌跡: {sum(1 for x in tr if x)}/{len(ev)} 球")
+            except Exception as e:
+                log(f"    注意: 投球の軌跡を取れませんでした({e})")
         if proxy_done():
             info["proxy"] = proxy
         else:
             log("    注意: 確認用の動画を作れませんでした(元の動画で再生します)")
         vinfo.append(info)
         for e in ev:
-            pitches.append(dict(video=video, name=name, t=e["t"]))
+            pitches.append(dict(video=video, name=name, t=e["t"], **({"track": e["track"]} if e.get("track") else {})))
 
     n_rec = a.expected
     match = n_rec is not None and n_rec == len(pitches)

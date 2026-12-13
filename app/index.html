@@ -166,6 +166,11 @@ tr.click:hover td{background:var(--soft)}
 .chip small{opacity:.5;margin-right:4px}
 .stage.zoomed{cursor:grab}
 .stage.panning{cursor:grabbing}
+.stage .trail{position:absolute;left:50%;top:50%;transform-origin:center;pointer-events:none;overflow:visible}
+.stage .trail polyline{fill:none;stroke:var(--acc2);stroke-linecap:round;stroke-linejoin:round;opacity:.9}
+.stage .trail circle{fill:#fff;stroke:var(--acc2);stroke-width:2px;vector-effect:non-scaling-stroke}
+.vb.on{color:var(--acc2)}
+.kmh{margin-left:10px}
 .stage .zreset{position:absolute;left:8px;top:8px;z-index:2;border:0;background:#000a;color:#fff;font:600 13px var(--num);padding:4px 9px;cursor:pointer}
 .log{background:#16191a;color:#d4d8d6;font:12px/1.5 Consolas,monospace;padding:12px;max-height:60vh;overflow:auto;white-space:pre-wrap}
 .empty{padding:40px;text-align:center;color:var(--sub)}
@@ -276,6 +281,7 @@ const ICON = {
   fback: svg("M14 7v10l-7-5zM16 7h2v10h-2z"), ffwd: svg("M10 7v10l7-5zM6 7h2v10H6z"),
   replay: svg("M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"), add: svg("M11 5h2v14h-2zM5 11h14v2H5z"),
   fs: svg("M5 5h5v2H7v3H5zM14 5h5v5h-2V7h-3zM5 14h2v3h3v2H5zM17 14h2v5h-5v-2h3z"),
+  trail: svg("M4 18c4-1 7-5 9-9l-1.7-1L18 5l-1 6.7-1.7-1c-2.3 4.4-5.8 8.6-10.7 9.8z"),
 };
 const help = t => `<span class="help" data-tip="${esc(t)}">?</span>`;
 // ? にカーソルを合わせる(またはクリック)とヘルプ
@@ -570,8 +576,9 @@ function batterSvg(bat, h) {
   <path d="M38.5 58 L41.5 57 L26 4 Q23 0 20 2 L19 5 Z" stroke-width="1.5"/></g></svg>`;
 }
 const RATES = [0.1, 0.25, 0.5, 1, 2];
+let TRAIL = localStorage.getItem("pitchcut.trail") !== "0";
 let RATE = RATES.includes(+localStorage.getItem("pitchcut.rate")) ? +localStorage.getItem("pitchcut.rate") : 1;
-const KEYS = "Alt+← →  前後の球(PageUp / PageDown でも)\n矢印キー  球種(一球毎の表示。一覧表示では前後の球)\nSpace  再生 / 停止\n, .  1コマ戻す / 進める\n< >  再生速度を下げる / 上げる\nR  もう一度\nF  全画面\n動画をクリック  再生 / 停止\nA  今の位置に投球を追加\nDel  外す / 戻す\n1〜9  球種\nB  打者の左右\nホイール / + −  動画を拡大(ドラッグで移動、ダブルクリックか 0 で等倍)";
+const KEYS = "Alt+← →  前後の球(PageUp / PageDown でも)\n矢印キー  球種(一球毎の表示。一覧表示では前後の球)\nSpace  再生 / 停止\n, .  1コマ戻す / 進める\n< >  再生速度を下げる / 上げる\nR  もう一度\nF  全画面\nT  投球の軌跡を表示 / 隠す\n動画をクリック  再生 / 停止\nA  今の位置に投球を追加\nDel  外す / 戻す\n1〜9  球種\nB  打者の左右\nホイール / + −  動画を拡大(ドラッグで移動、ダブルクリックか 0 で等倍)";
 function viewReview(id, st) {
   const res = st.result, job = st.job || {};
   const pathOf = {};
@@ -581,6 +588,9 @@ function viewReview(id, st) {
   const lead = res.lead ?? 4;
   let THROWS = st.review?.throws || job.throws || "右";   // 投手の投げ手(球種の向きを左右反転)
   // review.json があればそれを、なければ検出結果から作る
+  // 投球の軌跡は解析結果にだけある(確認の保存には入れない)。動画名と時刻で引く
+  const TRK = new Map(res.pitches.filter(p => p.track).map(p => [p.name + "|" + (+p.t).toFixed(2), p.track]));
+  const trk = p => TRK.get(p.name + "|" + (+p.t).toFixed(2)) || null;
   let P = st.review?.pitches || res.pitches.map(p => ({name: p.name, t: p.t, start: p.start ?? Math.max(+(p.t + .5 - lead).toFixed(1), 0), type: "", cell: null, del: false, added: false}));
   let cur = 0, saveT = null, dirty = false, gen = 0;
   const save = () => {
@@ -604,7 +614,7 @@ function viewReview(id, st) {
     <div>
       ${res.hint ? `<div class="hint">${esc(res.hint)}</div>` : ""}
       ${(res.videos || []).filter(v => v.warning).map(v => `<div class="hint">${esc(v.video)}: ${esc(v.warning)}</div>`).join("")}
-      <div class="stage" id="stage"><video id="vid" preload="auto" playsinline></video>
+      <div class="stage" id="stage"><video id="vid" preload="auto" playsinline></video><svg class="trail" id="trail" preserveAspectRatio="xMidYMid meet"></svg>
         <button class="zreset" id="zreset" title="等倍に戻す (0 / ダブルクリック)" hidden></button>
         <div class="vctl" id="vctl">
           <div class="ftl" id="ftl" title="今の球の前後(クリック・ドラッグで移動)"><div class="fticks" id="fticks"></div><div class="frel" id="frel"></div><div class="fhead" id="fhead"></div></div>
@@ -621,6 +631,7 @@ function viewReview(id, st) {
             <button class="vb" id="add" title="今の位置に投球を追加 (A)">${ICON.add}</button>
             <span class="vrate"><button class="vb vtxt" id="ratebtn" title="再生速度 (< >)">等速</button>
               <div class="rmenu" id="rate" hidden>${RATES.slice().reverse().map(r => `<button data-r="${r}">${r === 1 ? "等速" : "×" + r}</button>`).join("")}</div></span>
+            <button class="vb ${TRAIL ? "on" : ""}" id="trailbtn" title="投球の軌跡 (T)">${ICON.trail}</button>
             <button class="vb" id="fs" title="全画面 (F)">${ICON.fs}</button>
             ${help(KEYS)}
           </div>
@@ -660,6 +671,7 @@ function viewReview(id, st) {
     if (rot === "ccw" || rot === "cw") {
       Object.assign(vid.style, {width: H + "px", height: W + "px", transform: `${zt} rotate(${rot === "ccw" ? -90 : 90}deg)`});
     } else Object.assign(vid.style, {width: W + "px", height: H + "px", transform: zt});
+    Object.assign($("#trail").style, {width: W + "px", height: H + "px", transform: zt});
     const zb = $("#zreset"); zb.hidden = Z === 1; zb.textContent = `×${Z.toFixed(1)}`;
     stage.classList.toggle("zoomed", Z > 1);
   };
@@ -716,8 +728,24 @@ function viewReview(id, st) {
   const fmtT = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
   // 今の球の前後だけを拡大したシークバー(開始1秒前〜リリース3秒後、0.1秒刻み)
   let FW = [0, 1];
+  // 投球の軌跡: その球の時間帯だけ、ボールが通ったところまで線を伸ばして描く
+  const trailSvg = $("#trail");
+  const drawTrail = t => {
+    const name = P[cur]?.name, rot = rotOf[name];
+    let vw = vid.videoWidth, vh = vid.videoHeight;
+    if (rot === "ccw" || rot === "cw") [vw, vh] = [vh, vw];
+    const q = TRAIL && vw ? P.find(p => p.name === name && !p.del && trk(p)?.pts?.length && t >= trk(p).pts[0][0] - 0.02 && t <= trk(p).pts.at(-1)[0] + 1.5) : null;
+    if (!q) { if (trailSvg.childElementCount) trailSvg.innerHTML = ""; return; }
+    const pts = trk(q).pts.filter(x => x[0] <= t + 0.01).map(x => [x[1] * vw, x[2] * vh]);
+    trailSvg.setAttribute("viewBox", `0 0 ${vw} ${vh}`);
+    if (!pts.length) { trailSvg.innerHTML = ""; return; }
+    const r = vw / 260, last = pts.at(-1);
+    trailSvg.innerHTML = `<polyline points="${pts.map(p => p.map(v => v.toFixed(1)).join(",")).join(" ")}" stroke-width="${(r * 0.9).toFixed(1)}"/>`
+      + `<circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="${r.toFixed(1)}"/>`;
+  };
   const tick = () => {
     const d = vid.duration || 0, t = vid.currentTime;
+    drawTrail(t);
     $("#now").textContent = fmtT(t);
     if (d) { const x = (t / d * 100) + "%"; $("#tlfill").style.width = x; $("#tlhead").style.left = x; }
     const f = (t - FW[0]) / (FW[1] - FW[0]);
@@ -734,7 +762,7 @@ function viewReview(id, st) {
       h += `<i class="${big ? "b" : ""}" style="left:${((x - FW[0]) / w * 100).toFixed(3)}%">${big ? `<span>${r > 0 ? "+" : ""}${Math.round(r)}s</span>` : ""}</i>`;
     }
     $("#fticks").innerHTML = h;
-    $("#frel").style.left = ((p.t - FW[0]) / w * 100) + "%";
+    $("#frel").style.left = (((trk(p)?.release ?? p.t) - FW[0]) / w * 100) + "%";
     tick();
   };
   const ftl = $("#ftl");
@@ -821,7 +849,7 @@ function viewReview(id, st) {
       <div class="head">
         <button class="btn nav" data-go="-1" ${i ? "" : "disabled"} title="前の球 (Alt+←)">◀</button>
         <div class="count">${p.del ? `<span class="badge">外した球</span>` : `<b>${noOf(i)}</b><span class="of"> / ${alive().length}</span>`}
-          <div class="small muted">${(+p.t).toFixed(1)} 秒 ${p.added ? `<span class="added">追加</span>` : ""}</div></div>
+          <div class="small muted">${(+p.t).toFixed(1)} 秒${trk(p)?.kmh ? `<span class="kmh" title="球速の目安(ボールが進んだ距離とコマ数から。30fps の動画では ±7% ほどずれる)">${trk(p).kmh} km/h</span>` : ""} ${p.added ? `<span class="added">追加</span>` : ""}</div></div>
         <button class="btn nav" data-go="1" ${i < P.length - 1 ? "" : "disabled"} title="次の球 (Alt+→)">▶</button>
       </div>
       <div class="padwrap">${padSvg(p.type, THROWS)}<span class="padhelp">${help("球種は捕手から見た変化の向き。ボールを球種へドラッグしても選べます\n矢印キーでその向きの球種(↓→ のように同時押しで斜め。もう一度押すと隣へ)\n1〜9 キーでも選べます\nコースも捕手から見た向き。太枠の内側がストライク")}</span></div>
@@ -914,6 +942,10 @@ function viewReview(id, st) {
   vid.onplay = () => { $("#play").innerHTML = ICON.pause; $("#play").title = "一時停止 (Space)"; wake(); };
   vid.onpause = () => { $("#play").innerHTML = ICON.play; $("#play").title = "再生 (Space)"; wake(); };
   // 全画面: 使えないときはウィンドウいっぱいに広げる
+  $("#trailbtn").onclick = e => {
+    TRAIL = !TRAIL; localStorage.setItem("pitchcut.trail", TRAIL ? "1" : "0");
+    $("#trailbtn").classList.toggle("on", TRAIL); e?.currentTarget?.blur?.(); tick();
+  };
   $("#fs").onclick = () => {
     if (document.fullscreenElement) return document.exitFullscreen();
     if (stage.classList.contains("full")) { stage.classList.remove("full"); return layout(); }
@@ -984,6 +1016,7 @@ function viewReview(id, st) {
     else if (e.key === "<" || e.key === ">") { const k = RATES.indexOf(RATE) + (e.key === ">" ? 1 : -1); if (RATES[k]) setRate(RATES[k]); }
     else if (e.key === "r" || e.key === "R") seek(cur);
     else if (e.key === "f" || e.key === "F") $("#fs").click();
+    else if (e.key === "t" || e.key === "T") $("#trailbtn").click();
     else if (e.key === "Escape" && $("#stage")?.classList.contains("full")) $("#fs").click();
     else if (e.key === "+" || e.key === ";") zoomAt(Z * 1.25);
     else if (e.key === "-") zoomAt(Z / 1.25);
