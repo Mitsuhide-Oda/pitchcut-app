@@ -520,8 +520,15 @@ def main(argv=None):
             try:
                 import balltrack
                 tr = balltrack.track_pitches(video, [e["t"] for e in ev], info.get("rotate"), balltrack.mounds_of(info), log)
+                size = balltrack.probe(video)
                 for e, x in zip(ev, tr):
-                    if x: e["track"] = x
+                    if x:
+                        if body is not None:
+                            try:
+                                x["zone"] = balltrack.batter_body(video, x, info.get("rotate"), body, size)
+                            except Exception:
+                                pass
+                        e["track"] = x
                 log(f"    投球の軌跡: {sum(1 for x in tr if x)}/{len(ev)} 球")
             except Exception as e:
                 log(f"    注意: 投球の軌跡を取れませんでした({e})")

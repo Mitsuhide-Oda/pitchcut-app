@@ -133,6 +133,7 @@ tr.click:hover td{background:var(--soft)}
 .zone i.s,.bigzone i.s{background:var(--soft)}
 .zone i:hover,.bigzone i:hover{background:#e3e3df}
 .zone i.on,.bigzone i.on{background:var(--acc)}
+.zone i.sr,.bigzone i.sr{background:#dff3e8}
 .zone i:focus-visible,.bigzone i:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
 .zone::after,.bigzone::after{content:"";position:absolute;pointer-events:none;outline:1px solid var(--ink)}
 .zone::after{left:14px;top:14px;width:41px;height:41px}
@@ -580,7 +581,7 @@ function batterSvg(bat, h) {
 const RATES = [0.1, 0.25, 0.5, 1, 2];
 let TRAIL = localStorage.getItem("pitchcut.trail") !== "0";
 let RATE = RATES.includes(+localStorage.getItem("pitchcut.rate")) ? +localStorage.getItem("pitchcut.rate") : 1;
-const KEYS = "Alt+← →  前後の球(PageUp / PageDown でも)\n矢印キー  球種(一球毎の表示。一覧表示では前後の球)\nSpace  再生 / 停止\n, .  1コマ戻す / 進める\n< >  再生速度を下げる / 上げる\nR  もう一度\nF  全画面\nT  投球の軌跡を表示 / 隠す\n動画をクリック  再生 / 停止\nA  今の位置に投球を追加\nDel  外す / 戻す\n1〜9  球種\nEnter  点線の候補の球種にする\nB  打者の左右\nホイール / + −  動画を拡大(ドラッグで移動、ダブルクリックか 0 で等倍)";
+const KEYS = "Alt+← →  前後の球(PageUp / PageDown でも)\n矢印キー  球種(一球毎の表示。一覧表示では前後の球)\nSpace  再生 / 停止\n, .  1コマ戻す / 進める\n< >  再生速度を下げる / 上げる\nR  もう一度\nF  全画面\nT  投球の軌跡を表示 / 隠す\n動画をクリック  再生 / 停止\nA  今の位置に投球を追加\nDel  外す / 戻す\n1〜9  球種\nEnter  点線の候補の球種にする\nコース表の薄い緑の行  ボールの高さの候補(打者の膝〜胸を物差しにした推測)\nB  打者の左右\nホイール / + −  動画を拡大(ドラッグで移動、ダブルクリックか 0 で等倍)";
 function viewReview(id, st) {
   const res = st.result, job = st.job || {};
   const pathOf = {};
@@ -596,6 +597,7 @@ function viewReview(id, st) {
   // 球速・曲がりと球種の候補(サーバーが入力済みの球から学んで出す)
   const SUG = st.suggest || {};
   const sugOf = p => SUG[p.name + "|" + (+p.t).toFixed(2)] || null;
+  const sugRow = p => { const s = sugOf(p); return p.cell == null && s && s.row != null ? s.row : null; };
   const sugType = p => { const s = sugOf(p); return s && s.type && s.conf >= 0.5 && TYPES.includes(s.type) ? s.type : null; };
   const metrics = p => { const s = sugOf(p); return s ? `<span class="kmh" title="軌跡から求めた目安。球速は30fpsの動画で ±7% ほどずれる。曲がりは直線から下へそれる量(大きいほどよく曲がって落ちる)">${Math.round(s.kmh)} km/h 曲がり ${Math.round(s.bend * 100)}</span>` : ""; };
   let P = st.review?.pitches || res.pitches.map(p => ({name: p.name, t: p.t, start: p.start ?? Math.max(+(p.t + .5 - lead).toFixed(1), 0), type: "", cell: null, del: false, added: false}));
@@ -850,7 +852,7 @@ function viewReview(id, st) {
     if (!P.length) { $("#list").innerHTML = `<div class="empty">投球なし</div>`; return; }
     const i = cur, p = P[i], bat = batOf(i), co = courseOf(p.cell, bat), inL = bat !== "左";
     const zone = Array.from({length: 25}, (_, k) => { const r = Math.floor(k / 5), c = k % 5, x = courseOf(k, bat), s = r >= 1 && r <= 3 && c >= 1 && c <= 3;
-      return `<i data-z="${k}" tabindex="0" role="button" title="${x.ball} ${x.label}" class="${s ? "s" : ""} ${p.cell === k ? "on" : ""}">${s ? (r - 1) * 3 + c : ""}</i>`; }).join("");
+      return `<i data-z="${k}" tabindex="0" role="button" title="${x.ball} ${x.label}" class="${s ? "s" : ""} ${p.cell === k ? "on" : ""} ${sugRow(p) === r ? "sr" : ""}">${s ? (r - 1) * 3 + c : ""}</i>`; }).join("");
     const custom = p.type && !TYPES.includes(p.type);
     $("#list").innerHTML = `<div class="card">
       <div class="head">
@@ -908,7 +910,7 @@ function viewReview(id, st) {
       const no = p.del ? "–" : ++n;
       const bat = batOf(i), co = courseOf(p.cell, bat);
       const zone = Array.from({length: 25}, (_, k) => { const r = Math.floor(k / 5), c = k % 5, x = courseOf(k, bat);
-        return `<i data-z="${k}" tabindex="0" role="button" title="${x.ball} ${x.label}" class="${r >= 1 && r <= 3 && c >= 1 && c <= 3 ? "s" : ""} ${p.cell === k ? "on" : ""}"></i>`; }).join("");
+        return `<i data-z="${k}" tabindex="0" role="button" title="${x.ball} ${x.label}" class="${r >= 1 && r <= 3 && c >= 1 && c <= 3 ? "s" : ""} ${p.cell === k ? "on" : ""} ${sugRow(p) === r ? "sr" : ""}"></i>`; }).join("");
       const inL = bat !== "左";
       return `<div class="pitch ${i === cur ? "cur" : ""} ${p.del ? "del" : ""}" data-i="${i}">
         <div class="no">${no}</div>

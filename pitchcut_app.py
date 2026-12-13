@@ -210,7 +210,11 @@ def type_suggest(jid, st):
         feats = pitchtype.run_features(st["result"])
         if not feats:
             return {}
-        return pitchtype.suggest(pitchtype.examples(RUNS, (st.get("job") or {}).get("pitcher") or ""), feats, jid)
+        pit = (st.get("job") or {}).get("pitcher") or ""
+        out = pitchtype.suggest(pitchtype.examples(RUNS, pit), feats, jid)
+        for k, row in pitchtype.suggest_rows(pitchtype.height_examples(RUNS, pit), st["result"], jid).items():
+            out.setdefault(k, {})["row"] = row
+        return out
     except Exception as e:
         print("球種の候補:", e, flush=True)
         return {}

@@ -167,3 +167,53 @@ def track_pitches(video, times, rotate, mounds, log=None):
         out.append({"pts": pts, "release": round(pts[0][0] - 1 / fps, 2), "kmh": kmh,
                     "home": [round(float(home[0] / W), 4), round(float(home[1] / H), 4)]})
     return out
+
+
+# ---------- コースの高さ: ボールがホームに来たときの打者の体を物差しにする ----------
+def read_bgr(video, t, rotate=None, size=None):
+    w, h, _ = size or probe(video)
+    if rotate in ("ccw", "cw"): w, h = h, w
+    vf = {"ccw": "transpose=2", "cw": "transpose=1"}.get(rotate or "", "null")
+    r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(t, 0):.3f}", "-i", video, "-frames:v", "1", "-vf", vf,
+                        "-f", "rawvideo", "-pix_fmt", "bgr24", "-"], capture_output=True, creationflags=NOWIN)
+    a = np.frombuffer(r.stdout, np.uint8)
+    return a[:w * h * 3].reshape(h, w, 3).copy() if len(a) >= w * h * 3 else None
+
+
+def batter_body(video, track, rotate, body, size=None):
+    """ボールが打者の所に来たコマで打者の膝・腰・肩の高さを取り、球の高さを打者の体に対する割合で返す。
+    返り値 {"z": 膝=0・(肩と腰の中間)=1 の高さ, "t": 秒} か None"""
+    pts = np.array(track["pts"], float)
+    if len(pts) < 5: return None
+    size = size or probe(video)
+    W, H = (size[1], size[0]) if rotate in ("ccw", "cw") else (size[0], size[1])
+    hx, hy = track["home"][0] * W, track["home"][1] * H
+    x, y, t = pts[:, 1] * W, pts[:, 2] * H, pts[:, 0]
+    # 打者の位置までの残りを、最後の数コマの速さで延ばす
+    vx = (x[-1] - x[-4]) / max(t[-1] - t[-4], 1e-3)
+    dt = 0.0 if abs(vx) < 1 else float(np.clip((hx - x[-1]) / vx, 0, 0.25))
+    ta = t[-1] + dt
+    img = read_bgr(video, ta, rotate, size)
+    if img is None: return None
+    # 打者のまわりだけを推定する
+    cw, ch = int(0.30 * W), int(0.55 * H)
+    x0, y0 = int(np.clip(hx - cw / 2, 0, W - cw)), int(np.clip(hy - ch * 0.55, 0, H - ch))
+    kp, sc = body(np.ascontiguousarray(img[y0:y0 + ch, x0:x0 + cw]))
+    best, bh = None, 0
+    for k, s in zip(kp, sc):
+        if min(s[[5, 6, 11, 12, 13, 14]]) < 0.3: continue
+        k = k + [x0, y0]
+        hip = k[[11, 12]].mean(0)
+        if abs(hip[0] - hx) > 0.12 * W: continue
+        tall = k[[15, 16]][:, 1].mean() - k[[5, 6]][:, 1].mean()   # 立っている人(打者)ほど大きい。捕手はしゃがむ
+        if tall > bh: best, bh = k, tall
+    if best is None: return None
+    sh, hip, knee = best[[5, 6]][:, 1].mean(), best[[11, 12]][:, 1].mean(), best[[13, 14]][:, 1].mean()
+    top = (sh + hip) / 2
+    if knee - top < 10: return None
+    # ボールが打者の腰の位置(横)に来たときの高さ: 軌跡を2次で延ばす
+    bx = best[[11, 12]][:, 0].mean()
+    c = np.polyfit(x, y, 2)
+    yb = float(np.polyval(c, bx)) if min(x) - 0.3 * W < bx < max(x) + 0.3 * W else float(y[-1])
+    return {"z": round((knee - yb) / (knee - top), 3), "t": round(ta, 3),
+            "knee": round(knee / H, 4), "top": round(top / H, 4)}

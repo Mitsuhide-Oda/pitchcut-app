@@ -81,3 +81,47 @@ def suggest(ex, feats, run_id):
             r.update(type=t, conf=round(votes[t] / sum(votes.values()), 2))
         out[k] = r
     return out
+
+
+# ---------- コースの高さ ----------
+# z: 打者の膝=0、肩と腰の中間=1 としたボールの高さ(balltrack.batter_body)。コース表の行 0(高めのボール)〜4(低めのボール)
+MIN_HEIGHT_EXAMPLES = 15
+
+
+def prior_row(z):
+    """入力した球が少ないうちの目安: 膝〜(肩と腰の中間)をストライクゾーンとして3等分"""
+    return 0 if z >= 1.0 else 1 if z >= 0.67 else 2 if z >= 0.33 else 3 if z >= 0 else 4
+
+
+def height_examples(runs_dir, pitcher):
+    ex = []
+    for d in glob.glob(os.path.join(runs_dir, "*")):
+        try:
+            job = json.load(open(os.path.join(d, "job.json"), encoding="utf-8"))
+            if (job.get("pitcher") or "") != (pitcher or ""):
+                continue
+            rv = json.load(open(os.path.join(d, "review.json"), encoding="utf-8"))
+            res = json.load(open(os.path.join(d, "result.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        zs = {key(p): p["track"]["zone"]["z"] for p in res.get("pitches", []) if (p.get("track") or {}).get("zone")}
+        for p in rv.get("pitches", []):
+            if p.get("cell") is not None and p.get("cell") != "" and not p.get("del") and key(p) in zs:
+                ex.append((zs[key(p)], int(p["cell"]) // 5, os.path.basename(d) + "/" + key(p)))
+    return ex
+
+
+def suggest_rows(ex, res, run_id):
+    """球ごとのコース表の行の候補 {キー: 行}"""
+    out = {}
+    for p in res.get("pitches", []):
+        zn = (p.get("track") or {}).get("zone")
+        if not zn: continue
+        z, k = zn["z"], key(p)
+        cand = [e for e in ex if e[2] != f"{run_id}/{k}"]
+        if len(cand) >= MIN_HEIGHT_EXAMPLES:
+            near = sorted(cand, key=lambda e: abs(e[0] - z))[:K]
+            out[k] = int(np.median([e[1] for e in near]))
+        else:
+            out[k] = prior_row(z)
+    return out
