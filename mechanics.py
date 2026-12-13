@@ -3,7 +3,9 @@
   足上げ   … 上げた膝の高さ(腰=0、肩と腰の中間までの長さ=1)
   踏み出し … 着地したときの両足首の間の長さ(立ったときの 鼻〜足首 の長さ=1)
   腕の角度 … リリースのとき、肩→手首 が水平から何度上か(ホーム方向を0°、真上を90°)
-  リリース … リリースのときの手首の高さ(立ったときの高さ=1)と、軸足からの前への出(同じく1)
+  腕       … トップ(手がいちばん高いとき)とリリースの手の高さ(立ったときの高さ=1)、
+             リリースの腕の角度(肩→手首がホーム方向の水平から何度上か)、着地とトップでの肘の高さ(肩より上なら +、胴の長さ=1)
+  リリース … 軸足からの前への出(立ったときの高さ=1)
   上体     … リリースのとき、腰→肩 が真上からホーム方向へ何度倒れているか
   間合い   … 足を上げたまま止めている秒数、下ろし始め→着地、着地→リリースの秒数
 """
@@ -126,9 +128,17 @@ def measure(video, rotate, mound, release, home_x, body, size=None, exact=True, 
     slot = float(np.degrees(np.arctan2(s_[1] - w_[1], d * (w_[0] - s_[0]))))
     top_h = (gy - w_[1]) / stand
     ext = d * (xy[ir, arm[1], 0] - back) / stand
+    # リリースのときの手の高さと腕の角度(肩→手首が、ホーム方向の水平から何度上か)、肘の高さ(肩より上なら +)
+    el = LSH + 2 if arm[0] == LSH else RSH + 2          # 肘(左 7・右 8)
+    rel_h = (gy - xy[ir, arm[1], 1]) / stand
+    rv = xy[ir, arm[1]] - xy[ir, arm[0]]
+    rel_ang = float(np.degrees(np.arctan2(-rv[1], d * rv[0])))
+    elb_p = (xy[ip, arm[0], 1] - xy[ip, el, 1]) / tl
+    elb_t = (xy[hi, arm[0], 1] - xy[hi, el, 1]) / tl
     tv = sh[ir] - hip[ir]
     tilt = float(np.degrees(np.arctan2(d * tv[0], -tv[1])))
-    out = dict(lift=round(float(lift), 2), stride=round(float(stride), 2), slot=round(slot), top_h=round(float(top_h), 2),
+    out = dict(lift=round(float(lift), 2), stride=round(float(stride), 2), slot=round(slot), top_h=round(float(top_h), 2), rel_h=round(float(rel_h), 2), rel_ang=round(rel_ang),
+               elb_p=round(float(elb_p), 2), elb_t=round(float(elb_t), 2),
                ext=round(float(ext), 2), tilt=round(tilt), t_hold=round(float(ts[b_] - ts[a_]), 2), t_lift=round(float(ts[ip] - ts[b_]), 2),
                t_plant=round(float(ts[ir] - ts[ip]), 2), d_rel=round(float(ts[ir] - release), 2), arm="L" if arm[1] == LWR else "R",
                conf=round(float(np.mean(sc[[il, ip, hi]][:, [arm[0], arm[1], LANK, RANK, LKNE, RKNE]])), 2))
