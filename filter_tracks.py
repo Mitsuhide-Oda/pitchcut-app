@@ -10,7 +10,7 @@ for f in sorted(glob.glob(os.path.join(RUNS, "*", "result.json"))):
         tr = p.get("track")
         if not tr: continue
         tot += 1
-        if not balltrack.smooth_ok(tr["pts"]) or not (tr.get("kmh") and 75 <= tr["kmh"] <= 165):
+        if not balltrack.smooth_ok(tr["pts"]) or not (tr.get("kmh") and 60 <= tr["kmh"] <= 165):
             p["track"] = None; bad += 1; ch = True
     if ch:
         json.dump(r, open(f + ".tmp", "w", encoding="utf-8"), ensure_ascii=False, indent=1); os.replace(f + ".tmp", f)

@@ -162,7 +162,7 @@ def track_pitches(video, times, rotate, mounds, log=None):
         frac = ((np.array(tr[-1][1:]) - np.array(tr[0][1:])) @ f) / np.linalg.norm(home - m)
         dt = (tr[-1][0] - tr[0][0]) / fps
         kmh = round(frac * MOUND_HOME_M / dt * 3.6) if dt > 0 else None
-        if not (kmh and 75 <= kmh <= 165):   # 投球ではありえない速さ: 別のものを拾っている
+        if not (kmh and 60 <= kmh <= 165):   # 投球ではありえない速さ: 別のものを拾っている
             out.append(None); continue
         out.append({"pts": pts, "release": round(pts[0][0] - 1 / fps, 2), "kmh": kmh,
                     "home": [round(float(home[0] / W), 4), round(float(home[1] / H), 4)]})

@@ -3,12 +3,13 @@ import glob, json, os, sys, time
 sys.stdout.reconfigure(encoding="utf-8")
 import balltrack
 RUNS = os.path.join(os.environ["LOCALAPPDATA"], "pitchcut", "runs")
-dirs = sys.argv[1:] or sorted(glob.glob(os.path.join(RUNS, "*")))
+retry = "--retry" in sys.argv   # 取れなかった球(track が空)ももう一度試す
+dirs = [a for a in sys.argv[1:] if a != "--retry"] or sorted(glob.glob(os.path.join(RUNS, "*")))
 for d in dirs:
     f = os.path.join(d, "result.json")
     if not os.path.exists(f): continue
     r = json.load(open(f, encoding="utf-8"))
-    todo = [p for p in r["pitches"] if "track" not in p]
+    todo = [p for p in r["pitches"] if "track" not in p or (retry and not p["track"])]
     if not todo: continue
     t0 = time.time(); n = 0
     for v in r["videos"]:
