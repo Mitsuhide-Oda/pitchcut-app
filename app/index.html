@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>pitchcut</title>
+<title>PITCHCUT</title>
 <style>
 :root{
-  --bg:#eceeec; --panel:#fff; --ink:#18211d; --sub:#68726d; --line:#dce1de; --soft:#f1f3f1;
+  --bg:#fff; --panel:#fff; --ink:#18211d; --sub:#68726d; --line:#dce1de; --soft:#f1f3f1;
   --acc:#1f6b4a; --r:3px; --h:36px;
   --jp:"Noto Sans JP","Noto Sans",sans-serif;
   --num:"Noto Sans JP","Noto Sans",sans-serif;
@@ -196,7 +196,8 @@ tr.click:hover td{background:var(--soft)}
 .pitch.cur{border-color:var(--ink);box-shadow:inset 3px 0 0 var(--ink)}
 .pitch .who{font-weight:600;font-size:13px}
 .bslot{color:#c2c9c5}
-header h1{font:600 18px var(--num);letter-spacing:.04em}
+header h1{font:700 18px var(--num);letter-spacing:.06em}
+header h1 .lp{color:var(--acc)}
 .pad{display:block;margin:0 auto;user-select:none;max-height:340px}
 .pad .arw{cursor:pointer}
 .pad .arw .blk{fill:#fff;stroke:#c9ceca;stroke-width:1.5}
@@ -229,7 +230,7 @@ header h1{font:600 18px var(--num);letter-spacing:.04em}
 </head>
 <body>
 <header>
-  <h1>pitchcut</h1>
+  <h1><span class="lp">P</span>ITCHCUT</h1>
   <nav><a href="#new" id="nav-new">解析する</a><a href="#runs" id="nav-runs">結果一覧</a></nav>
   <div id="hdr-run"></div>
 </header>

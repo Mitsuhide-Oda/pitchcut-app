@@ -349,8 +349,8 @@ def open_window(url):
         import webview
     except ImportError:
         return False
-    WINDOW = webview.create_window("pitchcut", url, width=1440, height=900, min_size=(1100, 700), maximized=True,
-                                   background_color="#ECEEEC")
+    WINDOW = webview.create_window("PITCHCUT", url, width=1440, height=900, min_size=(1100, 700), maximized=True,
+                                   background_color="#FFFFFF")
 
     def closing():
         if running_jobs() and not WINDOW.create_confirmation_dialog("pitchcut", "解析中です。終了すると解析は中止されます。終了しますか?"):
