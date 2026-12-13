@@ -532,13 +532,30 @@ def main(argv=None):
                 log(f"    投球の軌跡: {sum(1 for x in tr if x)}/{len(ev)} 球")
             except Exception as e:
                 log(f"    注意: 投球の軌跡を取れませんでした({e})")
+            if body is not None:
+                try:
+                    import balltrack, mechanics
+                    size = balltrack.probe(video)
+                    W = size[1] if info.get("rotate") in ("ccw", "cw") else size[0]
+                    order = sorted(ev, key=lambda e: not (e.get("track") or {}).get("release"))
+                    arms = []
+                    for e in order:
+                        hint = max(set(arms), key=arms.count) if arms and not (e.get("track") or {}).get("release") else None
+                        try:
+                            e["mech"] = mechanics.measure_pitch(video, info, {"name": name, **e}, body, size, W, hint)
+                        except Exception:
+                            e["mech"] = None
+                        if e["mech"] and (e.get("track") or {}).get("release"): arms.append(e["mech"]["arm"])
+                    log(f"    投球動作: {sum(1 for e in ev if e.get('mech'))}/{len(ev)} 球")
+                except Exception as e:
+                    log(f"    注意: 投球動作を測れませんでした({e})")
         if proxy_done():
             info["proxy"] = proxy
         else:
             log("    注意: 確認用の動画を作れませんでした(元の動画で再生します)")
         vinfo.append(info)
         for e in ev:
-            pitches.append(dict(video=video, name=name, t=e["t"], **({"track": e["track"]} if e.get("track") else {})))
+            pitches.append(dict(video=video, name=name, t=e["t"], **({"track": e["track"]} if e.get("track") else {}), **({"mech": e["mech"]} if e.get("mech") else {})))
 
     n_rec = a.expected
     match = n_rec is not None and n_rec == len(pitches)
