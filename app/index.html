@@ -1,0 +1,933 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pitchcut</title>
+<style>
+:root{
+  --bg:#eceeec; --panel:#fff; --ink:#18211d; --sub:#68726d; --line:#dce1de; --soft:#f1f3f1;
+  --acc:#1f6b4a; --r:3px; --h:36px;
+  --jp:"Noto Sans JP","Noto Sans",sans-serif;
+  --num:"Noto Sans JP","Noto Sans",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.6 var(--jp);font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+header{display:flex;align-items:center;gap:24px;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:16px;margin:0;letter-spacing:.04em;font-weight:700}
+nav{display:flex;gap:2px}
+nav a{color:var(--sub);text-decoration:none;padding:5px 12px;border-radius:var(--r)}
+nav a:hover{color:var(--ink)}
+nav a.on{color:var(--ink);background:var(--soft);font-weight:600}
+main{padding:20px;max-width:1500px;margin:0 auto}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+h2{font-size:15px;margin:0 0 12px}
+.muted{color:var(--sub)}
+.small{font-size:12px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:var(--r);height:var(--h);min-width:var(--h);padding:0 14px;line-height:1;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.btn:hover{border-color:#b8b8b4}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.badge{display:inline-block;padding:0 7px;border:1px solid var(--line);border-radius:var(--r);font-size:12px;font-weight:600;color:var(--sub)}
+.b-ok{color:var(--acc);border-color:var(--acc)}
+.b-ng{color:var(--ink);border-color:var(--ink)}
+kbd{border:1px solid #555;border-bottom-width:2px;border-radius:3px;padding:0 4px;font:11px Consolas,monospace}
+.help{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border:1px solid #b3b6b4;border-radius:50%;font-size:10px;font-weight:700;color:var(--sub);cursor:help;vertical-align:1px;margin-left:5px;user-select:none;line-height:1}
+.help:hover{color:var(--ink);border-color:var(--ink)}
+#tip{position:fixed;z-index:50;display:none;max-width:300px;white-space:pre-line;background:var(--ink);color:#fff;font-size:12px;line-height:1.7;padding:7px 10px;border-radius:3px;pointer-events:none}
+
+/* 解析する */
+.new{display:grid;grid-template-columns:300px 1fr;gap:16px;align-items:start}
+.folders{max-height:calc(100vh - 110px);overflow:auto;padding:6px}
+.froot{display:flex;align-items:center;gap:8px;padding:2px 4px 10px 10px}
+.froot>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.froot .help{flex:none}
+.folder>button{all:unset;display:flex;justify-content:space-between;width:100%;box-sizing:border-box;padding:7px 10px;border-radius:var(--r);cursor:pointer}
+.folder>button:hover{background:var(--soft)}
+.folder.open>button{font-weight:600}
+.items{display:flex;flex-wrap:wrap;gap:5px;padding:4px 10px 12px}
+.item{border:1px solid var(--line);background:#fff;border-radius:var(--r);padding:3px 10px;cursor:pointer;font-size:13px}
+.item:hover{border-color:#b8b8b4}
+.item.sel{background:var(--ink);border-color:var(--ink);color:#fff}
+.item small{opacity:.6}
+.form{display:grid;grid-template-columns:120px 1fr;gap:12px 16px;align-items:center}
+.form>label{color:var(--sub)}
+.files{font-size:13px;margin:0;padding-left:18px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;flex:none}
+.seg button{border:0;background:#fff;height:calc(var(--h) - 2px);min-width:56px;padding:0 14px;line-height:1;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--ink);color:#fff}
+.rec{margin-top:6px;font-size:13px}
+details summary{cursor:pointer;color:var(--sub);margin:4px 0}
+.inp{border:1px solid var(--line);border-radius:var(--r);height:var(--h);padding:0 10px;background:#fff}
+
+/* 一覧 */
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12px;color:var(--sub);font-weight:600}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--soft)}
+
+/* 確認 */
+.review{display:grid;grid-template-columns:minmax(0,1fr) 480px;gap:16px;align-items:start}
+.stage{position:relative;width:100%;aspect-ratio:16/9;background:#111;overflow:hidden}
+.stage video{position:absolute;left:50%;top:50%;transform-origin:center}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-top:8px}
+.ftl{position:relative;height:46px;margin-top:10px;background:var(--panel);border:1px solid var(--line);cursor:ew-resize;touch-action:none;user-select:none;overflow:hidden}
+.ftl .fticks i{position:absolute;bottom:0;width:1px;height:8px;background:#c9ceca}
+.ftl .fticks i.b{height:16px;background:#8f9792}
+.ftl .fticks span{position:absolute;bottom:18px;left:3px;font:11px var(--num);color:var(--sub);white-space:nowrap}
+.ftl .frel{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--acc)}
+.ftl .fhead{position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:var(--ink);pointer-events:none}
+.ftl .fhead.out{display:none}
+.tl{position:relative;height:30px;margin-top:4px;cursor:pointer;touch-action:none;user-select:none}
+.tl .tlbar{position:absolute;left:0;right:0;top:13px;height:4px;background:var(--line)}
+.tl .tlfill{height:100%;width:0;background:var(--ink)}
+.tl .tlhead{position:absolute;top:7px;width:14px;height:16px;margin-left:-7px;background:var(--ink);pointer-events:none}
+.tl #tlmarks i{position:absolute;top:4px;width:2px;height:22px;margin-left:-1px;background:#b9bfbb}
+.tl #tlmarks i::before{content:"";position:absolute;left:-4px;right:-4px;top:0;bottom:0}
+.tl #tlmarks i:hover{background:var(--sub)}
+.tl #tlmarks i.cur{width:4px;margin-left:-2px;background:var(--acc)}
+.ctrl .tm{font:15px var(--num);color:var(--sub);min-width:104px;font-variant-numeric:tabular-nums}
+.ctrl .tm b{color:var(--ink);font-weight:600}
+.ctrl .cgrp{display:flex;gap:4px}
+.ctrl .cb{width:var(--h);padding:0;font-size:14px}
+.ctrl .cb.play{background:var(--ink);border-color:var(--ink);color:#fff}
+.ctrl .rates button{min-width:52px;padding:0 6px}
+.ctrl .cright{margin-left:auto;display:flex;gap:10px;align-items:center}
+.sum{display:flex;gap:20px;align-items:baseline;flex-wrap:wrap;margin-bottom:10px}
+.sum .big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.hint{background:var(--soft);border-left:3px solid var(--sub);padding:6px 12px;font-size:13px;margin:8px 0}
+.list{max-height:calc(100vh - 190px);overflow:auto}
+.pitch{display:grid;grid-template-columns:30px 1fr auto;gap:8px;align-items:center;padding:8px;border:1px solid transparent;border-bottom-color:var(--line);cursor:pointer}
+.pitch:hover{background:var(--soft)}
+.pitch.cur{border-color:var(--ink)}
+.pitch.del{opacity:.4}
+.pitch.del .no{text-decoration:line-through}
+.pitch .no{font-weight:700;font-size:16px;text-align:center;font-variant-numeric:tabular-nums}
+.pitch .meta{font-size:12px;color:var(--sub)}
+.pitch .tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px;white-space:nowrap}
+.pitch .course{font-size:12px;margin-top:3px;min-height:18px}
+.pitch .tags input{width:110px;padding:2px 6px;border:1px solid var(--line);border-radius:var(--r);font-size:13px}
+.added{color:var(--sub);font-size:11px;font-weight:600;border:1px solid var(--line);padding:0 4px;margin-left:4px}
+/* コース: 角なしの 5×5。線は gap で引き、ストライクゾーンは太枠 */
+.zone,.bigzone{position:relative;display:grid;gap:1px;background:var(--line);border:1px solid var(--line);width:max-content}
+.zone{grid-template-columns:repeat(5,13px);grid-template-rows:repeat(5,13px)}
+.bigzone{grid-template-columns:repeat(5,44px);grid-template-rows:repeat(5,44px)}
+.zone i,.bigzone i{background:#fff;cursor:pointer;font-style:normal}
+.zone i.s,.bigzone i.s{background:var(--soft)}
+.zone i:hover,.bigzone i:hover{background:#e3e3df}
+.zone i.on,.bigzone i.on{background:var(--acc)}
+.zone i:focus-visible,.bigzone i:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.zone::after,.bigzone::after{content:"";position:absolute;pointer-events:none;outline:1px solid var(--ink)}
+.zone::after{left:14px;top:14px;width:41px;height:41px}
+.bigzone::after{left:45px;top:45px;width:134px;height:134px;outline-width:2px}
+.bigzone i{display:flex;align-items:center;justify-content:center;font-size:11px;color:#b5b8b6}
+.bigzone i.on{color:#fff}
+.zonewrap{display:flex;align-items:flex-end;gap:6px}
+.below:empty{display:none}
+.card .cinfo{display:flex;align-items:center;gap:8px;margin:10px 0 6px;min-height:32px}
+.card .cinfo .batter{margin-left:4px;font-size:15px}
+.card .cinfo .clabel{margin-left:auto;font-size:17px;font-weight:700}
+.card .cinfo .clabel small{font-size:12px;font-weight:400;color:var(--sub)}
+.card .zonewrap{justify-content:center}
+.card .cfoot{display:flex;align-items:center;gap:8px;margin-top:8px}
+.padwrap{position:relative}
+.padhelp{position:absolute;right:0;top:0}
+.card .chips{margin-top:4px}
+.bslot{width:100px;display:flex;justify-content:center;color:#c4c7c5}
+.bslot.sm{width:30px}
+.bslot svg{display:block}
+/* 1球ずつ */
+.card .head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+.card .nav{width:var(--h);padding:0;font-size:14px}
+.card .count{text-align:center}
+.card .count b{font-size:30px;font-variant-numeric:tabular-nums}
+.card h3{font-size:12px;color:var(--sub);margin:16px 0 6px;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:var(--r);height:var(--h);padding:0 12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.chip:hover{border-color:#b8b8b4}
+.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.chip small{opacity:.5;margin-right:4px}
+.stage .snav{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:44px;height:72px;border:0;background:#0007;color:#fff;font-size:22px;cursor:pointer;opacity:0;transition:opacity .15s}
+.stage:hover .snav{opacity:1}
+.stage.zoomed{cursor:grab}
+.stage.panning{cursor:grabbing}
+.stage .zreset{position:absolute;left:8px;top:8px;z-index:2;border:0;background:#000a;color:#fff;font:600 13px var(--num);padding:4px 9px;cursor:pointer}
+.stage .snav.l{left:0}.stage .snav.r{right:0}
+.log{background:#16191a;color:#d4d8d6;font:12px/1.5 Consolas,monospace;padding:12px;max-height:60vh;overflow:auto;white-space:pre-wrap}
+.empty{padding:40px;text-align:center;color:var(--sub)}
+/* ---- スコアボード(この画面で唯一の強い要素) ---- */
+#hdr-run{margin-left:auto;align-self:stretch;display:flex}
+.board{display:flex;align-items:stretch;margin:-10px -20px -10px 0}
+.board>div{padding:0 18px;display:flex;align-items:baseline;gap:8px;border-left:1px solid var(--line);align-self:stretch;align-items:center}
+.board .game{gap:10px;border-left:0}
+.board .game b{font:600 17px/1 var(--jp);letter-spacing:.04em}
+.board .game span{font:13px var(--num);color:var(--sub);letter-spacing:.08em}
+.board .cell{min-width:0}
+.board .cell span{font-size:12px;color:var(--sub)}
+.board .cell b{font:600 24px/1 var(--num);color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.board .state{min-width:120px;justify-content:center}
+.board .lamp{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+.board .lamp i{width:10px;height:10px;border-radius:50%;background:var(--line)}
+.board .lamp.on{color:var(--acc)}
+.board .lamp.on i{background:var(--acc)}
+/* 数字はすべて Bahnschrift */
+.sum .big,.card .count b,.pitch .no,#now,.chip small,.bigzone i{font-family:var(--num)}
+.review{gap:0 16px}
+.review>.panel{padding:14px 16px}
+.stage{background:#111}
+/* 1球ずつ */
+.card .count b{font-size:38px;font-weight:600;font-variation-settings:"wdth" 75;line-height:1}
+.card .count .of{font:20px var(--num);color:var(--sub)}
+
+.card .batter{font-size:16px;font-weight:600;margin-left:12px}
+.card h3{color:var(--ink);font-size:13px;margin:8px 0 4px}
+.list{max-height:calc(100vh - 175px)}
+.card .head{margin-bottom:0}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{font-size:13px}
+.chip small{font-size:12px;opacity:.45;margin-right:6px}
+.chip.on,.seg button.on,.item.sel{background:var(--ink);border-color:var(--ink);color:#fff}
+.chips input{width:120px!important}
+.pitch .no{font-size:22px;font-weight:600;font-variation-settings:"wdth" 75}
+.pitch.cur{border-color:var(--ink);box-shadow:inset 3px 0 0 var(--ink)}
+.pitch .who{font-weight:600;font-size:13px}
+.bslot{color:#c2c9c5}
+header h1{font:600 18px var(--num);letter-spacing:.04em}
+.pad{display:block;margin:0 auto;user-select:none;max-height:340px}
+.pad .arw{cursor:pointer}
+.pad .arw .blk{fill:#fff;stroke:#c9ceca;stroke-width:1.5}
+.pad .arw .blk.f{fill:#9aa29e;stroke:#9aa29e}
+.pad .arw:hover .blk.f{fill:#6f7773;stroke:#6f7773}
+.pad .arw.on .blk.f{fill:var(--acc);stroke:var(--acc)}
+.pad .arw .hit{fill:transparent}
+.pad .arw text{fill:var(--ink);font-size:15px;font-weight:600}
+.pad .arw.on text{fill:var(--acc);font-weight:700}
+.pad .arw .key{font-family:var(--num);font-size:12px;font-weight:400;fill:#9aa19d}
+.pad .ballc{fill:#fff;stroke:#9aa29e;stroke-width:2}
+.pad .ballg{cursor:grab;touch-action:none}
+.pad .ballg:active{cursor:grabbing}
+.pad .arw.hot .blk.f{fill:#5f6763;stroke:#5f6763}
+.pad text{pointer-events:bounding-box;cursor:pointer}
+.pad .bx{cursor:pointer}
+.pad .bx rect{fill:#fff;stroke:#b9bfbb;stroke-width:1.5}
+.pad .bx:hover rect,.pad .bx.hot rect{stroke:var(--ink);stroke-width:2}
+.pad .bx text{fill:var(--ink);font-size:17px;font-weight:600;pointer-events:none}
+.pad .bx .key{font-family:var(--num);font-size:12px;font-weight:400;fill:#9aa19d}
+.pad .bx.on rect{fill:var(--acc);stroke:var(--acc)}
+.pad .bx.on text,.pad .bx.on .key{fill:#fff}
+.pad .spoke{stroke:#dde1de;stroke-width:2}
+.pad .spoke.on{stroke:var(--acc)}
+.pad .seam{fill:none;stroke:#c9ceca;stroke-width:1.5}
+.tedit{display:grid;grid-template-columns:auto 1fr auto auto;gap:4px 8px;align-items:center;margin:8px 0}
+.tedit select{padding:2px 4px}
+@media (max-width:1000px){.new,.review{grid-template-columns:1fr}header{flex-wrap:wrap}.board{margin:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>pitchcut</h1>
+  <nav><a href="#new" id="nav-new">解析する</a><a href="#runs" id="nav-runs">結果一覧</a></nav>
+  <div id="hdr-run"></div>
+</header>
+<main id="main"></main>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const fmtFolder = f => f.replace(/^(\d{4})_(\d{1,2})_(\d{1,2})_?/, (_, y, m, d) => `${y}/${m.padStart(2, "0")}/${d.padStart(2, "0")} `);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const api = async (path, body) => {
+  const r = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+};
+let timer = null, keyHandler = null, keyUpHandler = null, resizeHandler = null, viewCleanup = null, routeGen = 0;
+const help = t => `<span class="help" data-tip="${esc(t)}">?</span>`;
+// ? にカーソルを合わせる(またはクリック)とヘルプ
+const tip = document.createElement("div"); tip.id = "tip"; document.body.appendChild(tip);
+let pinned = null;
+const showTip = h => {
+  tip.textContent = h.dataset.tip; tip.style.display = "block";
+  const r = h.getBoundingClientRect(), w = tip.offsetWidth, th = tip.offsetHeight;
+  tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
+  tip.style.top = (r.bottom + 6 + th > innerHeight ? r.top - 6 - th : r.bottom + 6) + "px";
+};
+const hideTip = () => { tip.style.display = "none"; pinned = null; };
+document.addEventListener("mouseover", e => { const h = e.target.closest?.(".help"); if (h) showTip(h); });
+document.addEventListener("mouseout", e => { const h = e.target.closest?.(".help"); if (h && h !== pinned) tip.style.display = "none"; });
+document.addEventListener("click", e => { const h = e.target.closest(".help");
+  if (h) { if (pinned === h) hideTip(); else { pinned = h; showTip(h); } } else if (pinned) hideTip(); });
+function clearView() {
+  clearTimeout(timer); timer = null; hideTip();
+  if (keyHandler) { document.removeEventListener("keydown", keyHandler); keyHandler = null; }
+  if (keyUpHandler) { document.removeEventListener("keyup", keyUpHandler); keyUpHandler = null; }
+  if (resizeHandler) { window.removeEventListener("resize", resizeHandler); resizeHandler = null; }
+  if (viewCleanup) { viewCleanup(); viewCleanup = null; }
+  routeGen++;
+}
+function route() {
+  clearView();
+  $("#hdr-run").innerHTML = "";
+  const h = location.hash || "#new";
+  $("#nav-new").classList.toggle("on", h === "#new");
+  $("#nav-runs").classList.toggle("on", h.startsWith("#run"));
+  if (h.startsWith("#run/")) return viewRun(h.slice(5));
+  if (h === "#runs") return viewRuns();
+  return viewNew();
+}
+window.addEventListener("hashchange", route);
+
+/* ---------- 解析する ---------- */
+const PREF = JSON.parse(localStorage.getItem("pitchcut.pref") || "{}");
+async function viewNew() {
+  $("#main").innerHTML = `<div class="new">
+    <div class="panel folders" id="folders"><div class="muted">動画フォルダを読み込み中…</div></div>
+    <div class="panel" id="form"><div class="empty">イニングを選択</div></div></div>`;
+  let data;
+  try { data = await api("/api/videos"); } catch (e) { $("#folders").innerHTML = `<div class="hint">${esc(e.message)}</div>`; return; }
+  const box = $("#folders");
+  const head = `<div class="froot"><span class="small muted" title="${esc(data.root)}">${esc(data.root)}</span><button class="btn" id="pick">フォルダを選ぶ</button>${help("この下の試合ごとのフォルダを一覧にします\nフォルダ名の先頭が 2026_03_06 なら日付、ファイル名に _1回 があればイニングとして読みます")}</div>`;
+  const bindPick = () => $("#pick").onclick = async () => { $("#pick").disabled = true;
+    try { const r = await api("/api/pickfolder", {}); if (r.changed) return viewNew(); } catch (e) { alert(e.message); }
+    $("#pick").disabled = false; };
+  if (data.error) { box.innerHTML = head + `<div class="hint">${esc(data.error)}</div>`; bindPick(); return; }
+  if (!data.folders.length) { box.innerHTML = head + `<div class="empty">動画がありません</div>`; bindPick(); return; }
+  box.innerHTML = head +
+    data.folders.map((f, i) => `<div class="folder" data-i="${i}"><button><span>${esc(fmtFolder(f.folder))}</span><span class="muted small">${f.items.length}</span></button></div>`).join("");
+  bindPick();
+  box.querySelectorAll(".folder>button").forEach(b => b.onclick = () => {
+    const el = b.parentElement, f = data.folders[+el.dataset.i];
+    const open = el.classList.toggle("open");
+    el.querySelector(".items")?.remove();
+    if (!open) return;
+    const items = document.createElement("div"); items.className = "items";
+    items.innerHTML = f.items.map((it, k) => `<button class="item" data-k="${k}">${esc(it.label)}${it.files.length > 1 ? ` <small>×${it.files.length}</small>` : ""}</button>`).join("");
+    el.appendChild(items);
+    items.querySelectorAll(".item").forEach(x => x.onclick = () => {
+      box.querySelectorAll(".item.sel").forEach(y => y.classList.remove("sel"));
+      x.classList.add("sel");
+      showForm(f, f.items[+x.dataset.k]);
+    });
+  });
+}
+
+function showForm(folder, item) {
+  const st = {date: folder.date, no: item.inning_no, half: PREF.half || "", throws: PREF.throws || "右", expected: "",
+              device: "auto", rotate: "auto"};
+  const F = $("#form");
+  const render = () => {
+    const inning = st.no && st.half ? `${st.no}回${st.half}` : "";
+    F.innerHTML = `<h2>${esc(fmtFolder(folder.folder))}　${esc(item.label)}</h2>
+    <div class="form">
+      <label>動画</label><ul class="files">${item.files.map(f => `<li>${esc(f)}</li>`).join("")}</ul>
+      <label>日付</label><div><input class="inp" id="f-date" value="${esc(st.date)}" placeholder="2026/03/06" style="width:140px"></div>
+      <label>イニング</label><div>
+        <input class="inp" id="f-no" type="number" min="1" max="15" value="${st.no ?? ""}" style="width:70px"> 回
+        <span class="seg" style="margin-left:8px">${["表", "裏"].map(h => `<button data-h="${h}" class="${st.half === h ? "on" : ""}">${h}</button>`).join("")}</span>
+      </div>
+      <label>投手${help("球種の向きを左右反転します")}</label><div>
+        <span class="seg">${["右", "左"].map(h => `<button data-t="${h}" class="${st.throws === h ? "on" : ""}">${h}投</button>`).join("")}</span>
+      </div>
+      <label>記録の球数${help("分かれば入れると、検出数と比べて一致・不一致を出します。空欄なら検出だけ")}</label><div>
+        <input class="inp" id="f-exp" type="number" min="1" value="${esc(st.expected)}" style="width:80px"> 球
+      </div>
+    </div>
+    <details style="margin-top:14px"><summary>詳細設定</summary>
+      <div class="form" style="margin-top:8px">
+        <label>処理${help("骨格推定を動かす装置。GPU は CPU の約2倍速い")}</label><select class="inp" id="f-dev">${[["auto", "自動(GPUがあればGPU)"], ["dml", "GPU"], ["cpu", "CPU"]].map(([k, v]) => `<option value="${k}" ${st.device === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+        <label>回転${help("横向きで撮って縦長で保存された動画の向き。普段は自動")}</label><select class="inp" id="f-rot">${[["auto", "自動"], ["ccw", "左に90°"], ["cw", "右に90°"], ["none", "回さない"]].map(([k, v]) => `<option value="${k}" ${st.rotate === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+      </div></details>
+    <div style="margin-top:18px;display:flex;gap:12px;align-items:center">
+      <button class="btn primary" id="go" ${st.date && inning ? "" : "disabled"}>解析する</button>
+    </div>`;
+    F.querySelectorAll("[data-h]").forEach(b => b.onclick = () => { st.half = b.dataset.h; render(); });
+    F.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { st.throws = b.dataset.t; render(); });
+    $("#f-date").onchange = e => { st.date = e.target.value.trim(); render(); };
+    $("#f-no").onchange = e => { st.no = +e.target.value || null; render(); };
+    $("#f-exp").oninput = e => st.expected = e.target.value;
+    $("#f-dev").onchange = e => st.device = e.target.value;
+    $("#f-rot").onchange = e => st.rotate = e.target.value;
+    $("#go").onclick = async () => {
+      localStorage.setItem("pitchcut.pref", JSON.stringify({half: st.half, throws: st.throws}));
+      $("#go").disabled = true;
+      try {
+        const r = await api("/api/run", {paths: item.paths, date: st.date, inning: `${st.no}回${st.half}`,
+          source: String(st.expected).trim() ? "count" : "none", expected: st.expected, throws: st.throws,
+          device: st.device, rotate: st.rotate});
+        location.hash = "#run/" + r.id;
+      } catch (e) { alert(e.message); $("#go").disabled = false; }
+    };
+  };
+  render();
+}
+
+/* ---------- 結果一覧 ---------- */
+async function viewRuns() {
+  $("#main").innerHTML = `<div class="panel"><h2>結果一覧</h2><div id="tbl" class="muted">読み込み中…</div></div>`;
+  const g = routeGen;
+  let runs;
+  try { runs = await api("/api/runs"); } catch (e) { if (g === routeGen) $("#tbl").textContent = e.message; return; }
+  if (g !== routeGen) return;
+  if (!runs.length) { $("#tbl").innerHTML = `<div class="empty">まだ結果がありません</div>`; return; }
+  $("#tbl").innerHTML = `<table><tr><th>日付</th><th>イニング</th><th>動画</th><th>結果</th><th></th><th>確認</th></tr>` +
+    runs.map(r => `<tr class="click" data-id="${esc(r.id)}"><td>${esc(r.date)}</td><td>${esc(r.inning)}</td>
+      <td class="small">${esc(r.files.join(", "))}</td><td>${esc(r.summary || "")}</td>
+      <td>${r.status === "running" ? `<span class="badge">解析中</span>` : r.status === "failed" ? `<span class="badge b-ng">失敗</span>` :
+        r.match ? `<span class="badge b-ok">一致</span>` : r.match === false ? `<span class="badge b-ng">要確認</span>` : ""}</td>
+      <td>${r.reviewed ? `<span class="badge">確認済み</span>` : ""}</td></tr>`).join("") + `</table>`;
+  $("#tbl").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => location.hash = "#run/" + tr.dataset.id);
+  if (runs.some(r => r.status === "running")) timer = setTimeout(viewRuns, 3000);
+}
+
+/* ---------- 解析中 / 確認 ---------- */
+async function viewRun(id) {
+  if (!$("#main").children.length || !$("#log")) $("#main").innerHTML = `<div class="empty">読み込み中…</div>`;
+  let st; const g = routeGen;
+  try { st = await api("/api/runs/" + id); } catch (e) { if (g === routeGen) $("#main").innerHTML = `<div class="panel hint">${esc(e.message)}</div>`; return; }
+  if (g !== routeGen) return;
+  if (st.status !== "done") return viewProgress(id, st);
+  viewReview(id, st);
+}
+
+function viewProgress(id, st) {
+  const j = st.job || {};
+  $("#main").innerHTML = `<div class="panel" style="max-width:900px;margin:0 auto">
+    <h2>${esc(j.date || "")} ${esc(j.inning || "")} を解析${st.status === "running" ? "中" : "できませんでした"}</h2>
+    <p class="muted small">${esc((j.paths || []).map(p => p.split(/[\\/]/).pop()).join(", "))}</p>
+    <div class="log" id="log">${esc(st.log.join("\n")) || "起動中…"}</div>
+    <div style="margin-top:12px;display:flex;gap:8px">
+      ${st.status === "running" ? `<button class="btn" id="stop">中止</button>` : `<a class="btn" href="#new">戻る</a>`}
+      ${st.status === "running" ? `<span style="align-self:center">${help("5分の動画で GPU 約2分、CPU 約4分\nページを閉じても解析は続きます")}</span>` : ""}
+    </div></div>`;
+  const lg = $("#log"); lg.scrollTop = lg.scrollHeight;
+  const stop = $("#stop"); if (stop) stop.onclick = () => api(`/api/runs/${id}/stop`, {});
+  if (st.status === "running" || st.status === "unknown") timer = setTimeout(() => viewRun(id), 2000);
+}
+
+// 球種の候補(追加・削除・並べ替えはこのPCのブラウザに保存)。先頭9つがキー 1〜9
+const DEFAULT_TYPES = ["ストレート", "スライダー", "カーブ", "チェンジアップ", "フォーク", "ツーシーム", "カット"];
+let TYPES = JSON.parse(localStorage.getItem("pitchcut.types") || "null") || DEFAULT_TYPES.slice();
+// 球種の変化の向き(捕手から見た向き。右投手のとき。左投手は左右反転)
+// U=ストレート、R0=右横、R30/R60=右下(浅/深)、D=真下、L60/L30=左下(深/浅)、L0=左横
+const DEFAULT_DIRS = {"ストレート": "U", "カット": "R0", "カットボール": "R0", "スライダー": "R30", "Hスライダー": "R0",
+  "スラーブ": "R30", "カーブ": "R60", "ナックルカーブ": "R60", "フォーク": "D", "SFF": "D", "スプリット": "D",
+  "チェンジアップ": "L60", "サークルチェンジ": "L60", "シンカー": "L30", "ツーシーム": "L0", "シュート": "L0"};
+let DIRS = {...DEFAULT_DIRS, ...JSON.parse(localStorage.getItem("pitchcut.dirs2") || "{}")};
+const saveDirs = () => localStorage.setItem("pitchcut.dirs2", JSON.stringify(DIRS));
+const DIR_OPTS = [["", "なし"], ["U", "↑ ストレート"], ["R0", "→ 横"], ["R30", "↘ 浅め"], ["R60", "↘ 深め"], ["D", "↓ 真下"],
+  ["L60", "↙ 深め"], ["L30", "↙ 浅め"], ["L0", "← 横"]];
+const ANG = {U: 270, R0: 0, R30: 30, R60: 60, D: 90, L60: 120, L30: 150, L0: 180};
+const parseDir = d => { const m = (d || "").match(/^([A-Z]+\d*)(?::(\d))?$/); return m && m[1] in ANG ? {dir: m[1], amt: +(m[2] || 0)} : null; };
+// ボックス表示: ボールのまわりに球種名の箱を向きの位置に置く(捕手から見た向き。左投手は左右反転)
+const BOX_POS = {U: [0, -64], R0: [150, 0], R30: [150, 48], R60: [116, 96], D: [0, 140], L60: [-116, 96], L30: [-150, 48], L0: [-150, 0]};
+function padSvgBox(sel, throws) {
+  const M = throws === "左" ? -1 : 1, H = 38;
+  const BW = Math.max(96, ...TYPES.filter(t => parseDir(DIRS[t])).map((t, k) => (t.length + 1.4) * 17.5 + 22));   // 箱の幅はいちばん長い名前にそろえる
+  const slots = {};
+  TYPES.forEach((t, k) => { const d = parseDir(DIRS[t]); if (d) (slots[d.dir] ||= []).push({t, k}); });
+  let spokes = "", boxes = "", xs = [0], ys = [-30, 30];
+  Object.entries(slots).forEach(([dir, list]) => {
+    list.forEach((x, j) => {
+      let [bx, by] = BOX_POS[dir];
+      // 同じ向きに複数あれば外側へ並べる(横向きは横に、それ以外は下/上に)
+      if (dir === "R0" || dir === "L0") bx += Math.sign(bx) * j * 116; else by += Math.sign(by || 1) * j * (H + 4);
+      bx *= M;
+      const w = BW;
+      const a = Math.atan2(by, bx), r0 = 28;
+      spokes += `<line class="spoke ${x.t === sel ? "on" : ""}" x1="${(Math.cos(a) * r0).toFixed(1)}" y1="${(Math.sin(a) * r0).toFixed(1)}" x2="${bx}" y2="${by}"/>`;
+      boxes += `<g class="bx ${x.t === sel ? "on" : ""}" data-type="${esc(x.t)}"><rect x="${(bx - w / 2).toFixed(1)}" y="${by - H / 2}" width="${w.toFixed(1)}" height="${H}"/>
+        <text x="${bx}" y="${by + 5}" text-anchor="middle">${x.k < 9 ? `<tspan class="key">${x.k + 1} </tspan>` : ""}${esc(x.t)}</text></g>`;
+      xs.push(bx - w / 2, bx + w / 2); ys.push(by - H / 2, by + H / 2);
+    });
+  });
+  const ball = `<circle class="ballc" r="26"/><path class="seam" d="M-13 -22 Q-4 0 -13 22 M13 -22 Q4 0 13 22"/>`;
+  const top = Math.min(...ys) - 6, bot = Math.max(...ys) + 6, hw = Math.max(...xs.map(Math.abs)) + 6;
+  return `<svg class="pad" viewBox="${-hw.toFixed(0)} ${top.toFixed(0)} ${(2 * hw).toFixed(0)} ${(bot - top).toFixed(0)}" width="100%">${spokes}${boxes}<g class="ballg">${ball}</g></svg>`;
+}
+let PAD_STYLE = localStorage.getItem("pitchcut.padstyle") || "box";
+function padSvg(sel, throws) {
+  if (PAD_STYLE === "box") return padSvgBox(sel, throws);
+  const M = throws === "左" ? -1 : 1, N = 4, R0 = 44, BL = 15, GAP = 3, BW = 21, END = R0 + N * (BL + GAP);
+  const slots = {};
+  TYPES.forEach((t, k) => { const d = parseDir(DIRS[t]); if (d) (slots[d.dir] ||= []).push({t, k, amt: d.amt}); });
+  let out = "", xs = [END, -END], ys = [0];
+  Object.entries(slots).forEach(([dir, list]) => {
+    const a0 = ANG[dir], a = M < 0 ? 180 - a0 : a0, r = a * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+    const on = list.some(x => x.t === sel), first = list[0];
+    // ブロックは +x 方向に並べて回転させる
+    let blocks = "";
+    if (dir === "U") {
+      blocks = `<path class="blk f" d="M${R0} ${-BW / 2} h22 l16 ${BW / 2} l-16 ${BW / 2} h-22 z"/>`;
+    } else {
+      for (let i = 0; i < N; i++) blocks += `<rect class="blk f" x="${R0 + i * (BL + GAP)}" y="${-BW / 2}" width="${BL}" height="${BW}"/>`;
+    }
+    const tipR = dir === "U" ? R0 + 38 : END;
+    // 名前は先端の外。同じ向きに複数あれば重ねて並べ、それぞれ押せる
+    const lr = tipR + 12, lx = c * lr, ly = s * lr;
+    const anchor = Math.abs(c) < .3 ? "middle" : c > 0 ? "start" : "end";
+    const lines = list.length, lh = 18;
+    const y0 = Math.abs(c) < .3 ? (s > 0 ? ly + 14 : ly - 4 - (lines - 1) * lh) : ly + 5 - (lines - 1) * lh / 2;
+    const labels = list.map((x, j) => `<text x="${lx.toFixed(1)}" y="${(y0 + j * lh).toFixed(1)}" text-anchor="${anchor}" data-type="${esc(x.t)}" ${x.t === sel ? 'style="fill:var(--acc)"' : ""}>${x.k < 9 ? `<tspan class="key">${x.k + 1} </tspan>` : ""}${esc(x.t)}</text>`).join("");
+    out += `<g class="arw ${on ? "on" : ""}" data-type="${esc(on ? sel : first.t)}"><g transform="rotate(${a})">
+      <rect class="hit" x="${R0}" y="${-BW}" width="${tipR - R0}" height="${BW * 2}"/>${blocks}</g>${labels}</g>`;
+    const tw = Math.max(...list.map(x => x.t.length + 1.5)) * 15.5;
+    xs.push(anchor === "start" ? lx + tw : anchor === "end" ? lx - tw : lx + tw / 2, anchor === "middle" ? lx - tw / 2 : lx, c * tipR);
+    ys.push(s * tipR - 10, s * tipR + 10, y0 - 15, y0 + (lines - 1) * lh + 5);
+  });
+  const ball = `<circle class="ballc" r="26"/><path class="seam" d="M-13 -22 Q-4 0 -13 22 M13 -22 Q4 0 13 22"/>`;
+  const top = Math.min(...ys) - 6, bot = Math.max(...ys) + 6, hw = Math.max(...xs.map(Math.abs)) + 6;
+  return `<svg class="pad" viewBox="${-hw.toFixed(0)} ${top.toFixed(0)} ${(2 * hw).toFixed(0)} ${(bot - top).toFixed(0)}" width="100%">${out}<g class="ballg">${ball}</g></svg>`;
+}
+// 画面上の向き(度。右=0、下=90)ごとの球種
+function padSlots(throws) {
+  const out = [];
+  TYPES.forEach(t => { const d = parseDir(DIRS[t]); if (!d) return; const a0 = ANG[d.dir];
+    out.push({t, a: throws === "左" ? ((180 - a0) % 360 + 360) % 360 : a0}); });
+  return out;
+}
+const angDiff = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+// 向き a に近い球種。近いものが複数あれば、今の球種の次(同じ操作をくり返すと切り替わる)
+function pickByAngle(a, current, throws, cycle = true) {
+  const c = padSlots(throws).map(x => ({...x, d: angDiff(x.a, a)})).filter(x => x.d <= 50).sort((x, y) => x.d - y.d);
+  if (!c.length) return null;
+  const near = c.filter(x => x.d <= c[0].d + 10);
+  if (!cycle) return near[0].t;
+  return near[(near.findIndex(x => x.t === current) + 1) % near.length].t;
+}
+const saveTypes = () => localStorage.setItem("pitchcut.types", JSON.stringify(TYPES));
+const addType = t => { t = (t || "").trim(); if (t && !TYPES.includes(t)) { TYPES.push(t); saveTypes(); return true; } return false; };
+
+// コース: 捕手から見た 5×5(cell = 行*5+列)。内側 3×3 がストライク、外周がボール。
+// 右打者は捕手から見て左に立つので、右打者なら左列が内角、左打者なら右列が内角。
+function courseOf(cell, bat) {
+  if (cell == null || cell === "") return {label: "", ball: ""};
+  const r = Math.floor(cell / 5), c = cell % 5;
+  const ball = r === 0 || r === 4 || c === 0 || c === 4;
+  const v = r <= 1 ? "高め" : r >= 3 ? "低め" : "";
+  const side = c <= 1 ? "L" : c >= 3 ? "R" : "";
+  const h = !side ? "" : ((side === "L") === (bat !== "左") ? "内角" : "外角");
+  return {label: (h + v) || "真ん中", ball: ball ? "ボール" : "ストライク"};
+}
+
+function batterSvg(bat, h) {
+  // 捕手から見た横向きの打者(右打者は左に立ちホーム側=右を向く。左打者は反転)。
+  // 高さ h はゾーンの 260/226 倍で描き、足元をゾーン下端に揃える
+  const flip = bat === "左" ? ` transform="translate(100 0) scale(-1 1)"` : "";
+  return `<svg viewBox="0 0 100 260" height="${h}" width="${Math.round(h * 100 / 260)}">
+<g${flip} fill="currentColor" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M56 134 L76 184 L73 245" fill="none" stroke-width="15"/>
+  <path d="M46 134 L61 190 L45 245" fill="none" stroke-width="16"/>
+  <path d="M66 240 q13 1 19 7 l0 5 l-21 0 z" stroke-width="3"/>
+  <path d="M38 240 q13 1 19 7 l0 5 l-21 0 z" stroke-width="3"/>
+  <path d="M35 116 Q30 142 48 144 Q64 144 64 120 Z" stroke-width="2"/>
+  <path d="M46 62 Q60 54 70 66 Q74 94 64 122 L37 120 Q36 90 46 62 Z" stroke-width="2"/>
+  <path d="M56 48 L59 62" fill="none" stroke-width="10"/>
+  <circle cx="58" cy="40" r="12.5" stroke="none"/>
+  <path d="M44 42 Q42 24 59 24 Q72 25 73 38 L80 41 L79 44 L45 45 Z" stroke-width="1.5"/>
+  <path d="M64 70 L52 88 L42 60" fill="none" stroke-width="9"/>
+  <path d="M52 66 L30 70 L40 55" fill="none" stroke-width="10"/>
+  <path d="M38.5 58 L41.5 57 L26 4 Q23 0 20 2 L19 5 Z" stroke-width="1.5"/></g></svg>`;
+}
+const RATES = [0.1, 0.25, 0.5, 1, 2];
+let RATE = RATES.includes(+localStorage.getItem("pitchcut.rate")) ? +localStorage.getItem("pitchcut.rate") : 1;
+const KEYS = "Alt+← →  前後の球(PageUp / PageDown でも)\n矢印キー  球種(1球ずつ表示。一覧表示では前後の球)\nSpace  再生 / 停止\n, .  1コマ戻す / 進める\n< >  再生速度を下げる / 上げる\nR  もう一度\nA  今の位置に投球を追加\nDel  外す / 戻す\n1〜9  球種\nB  打者の左右\nホイール / + −  動画を拡大(ドラッグで移動、ダブルクリックか 0 で等倍)";
+function viewReview(id, st) {
+  const res = st.result, job = st.job || {};
+  const pathOf = {};
+  (res.videos || []).forEach(v => { if (v.path) pathOf[v.video] = v.path; });
+  (job.paths || []).forEach(p => { pathOf[p.split(/[\\/]/).pop()] ??= p; });
+  const rotOf = {}; (res.videos || []).forEach(v => rotOf[v.video] = v.rotate);
+  const lead = res.lead ?? 4;
+  let THROWS = st.review?.throws || job.throws || "右";   // 投手の投げ手(球種の向きを左右反転)
+  // review.json があればそれを、なければ検出結果から作る
+  let P = st.review?.pitches || res.pitches.map(p => ({name: p.name, t: p.t, start: p.start ?? Math.max(+(p.t + .5 - lead).toFixed(1), 0), type: "", cell: null, del: false, added: false}));
+  let cur = 0, saveT = null, dirty = false, gen = 0;
+  const save = () => {
+    dirty = true; const my = ++gen; clearTimeout(saveT); $("#saved").textContent = "保存中…";
+    saveT = setTimeout(async () => {
+      try { await api(`/api/runs/${id}/review`, {pitches: P, throws: THROWS}); }
+      catch (e) { if (my === gen) $("#saved").textContent = "保存できませんでした"; return; }
+      if (my === gen) { dirty = false; $("#saved").textContent = "保存しました"; }
+    }, 600);
+  };
+  const alive = () => P.filter(p => !p.del);
+
+  const opp = ((res.videos || [])[0]?.video || "").match(/\d_([^_\d][^_]*)_/)?.[1] || "";
+  $("#hdr-run").innerHTML = `<div class="board">
+      <div class="game"><span>${esc(res.date || job.date || "")}</span><b>${opp ? "vs " + esc(opp) + "　" : ""}${esc(res.inning || job.inning || "")}</b></div>
+      <div class="cell"><span>検出</span><b id="n-det"></b></div>
+      <div class="cell"><span>記録</span><b>${res.n_rec ?? "–"}</b></div>
+      <div class="state" id="badge"></div>
+    </div>`;
+  $("#main").innerHTML = `<div class="review">
+    <div>
+      ${res.hint ? `<div class="hint">${esc(res.hint)}</div>` : ""}
+      ${(res.videos || []).filter(v => v.warning).map(v => `<div class="hint">${esc(v.video)}: ${esc(v.warning)}</div>`).join("")}
+      <div class="stage" id="stage"><video id="vid" preload="auto" playsinline></video>
+        <button class="snav l" id="sprev" title="前の球 (Alt+←)">◀</button><button class="snav r" id="snext" title="次の球 (Alt+→)">▶</button>
+        <button class="zreset" id="zreset" title="等倍に戻す (0 / ダブルクリック)" hidden></button></div>
+      <div class="ftl" id="ftl"><div class="fticks" id="fticks"></div><div class="frel" id="frel" title="検出したリリース"></div><div class="fhead" id="fhead"></div></div>
+      <div class="tl" id="tl" title="クリック・ドラッグで移動"><div class="tlbar"><div class="tlfill" id="tlfill"></div></div><div id="tlmarks"></div><div class="tlhead" id="tlhead"></div></div>
+      <div class="ctrl">
+        <span class="tm"><b id="now">0:00.0</b> / <span id="dur">–</span></span>
+        <span class="cgrp">
+          <button class="btn cb" id="prev" title="前の球 (Alt+←)">⏮</button>
+          <button class="btn cb" id="fback" title="1コマ戻す (,)">◀|</button>
+          <button class="btn cb play" id="play" title="再生 / 停止 (Space)">▶</button>
+          <button class="btn cb" id="ffwd" title="1コマ進める (.)">|▶</button>
+          <button class="btn cb" id="next" title="次の球 (Alt+→)">⏭</button>
+          <button class="btn cb" id="replay" title="この球をはじめから (R)">↺</button>
+        </span>
+        <span class="seg rates" id="rate" title="再生速度 (< >)">${RATES.map(r => `<button data-r="${r}">${r === 1 ? "等速" : "×" + r}</button>`).join("")}</span>
+        <span class="cright"><button class="btn" id="add" title="今の位置に投球を追加 (A)">＋ 投球を追加</button>${help(KEYS)}</span>
+      </div>
+      <p class="small muted" id="vidnote"></p>
+      <div class="below" id="below"></div>
+    </div>
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <span class="seg" id="mode"><button data-m="list">一覧</button><button data-m="single">1球ずつ</button></span>
+        <span class="muted small" id="saved" style="margin-left:auto;margin-right:10px"></span>
+        <button class="btn primary" id="csv">CSV 書き出し</button>
+      </div>
+      <details id="typebox" class="small" style="margin-bottom:8px"><summary>設定</summary>
+        <label style="display:block;margin-top:8px"><input type="checkbox" id="c-auto"> コースを入れたら次の球へ</label>
+        <div style="margin-top:8px">投手 <span class="seg" id="throws">${["右", "左"].map(h => `<button data-t="${h}">${h}投</button>`).join("")}</span></div>
+        <div style="margin-top:8px">表示 <span class="seg" id="padstyle"><button data-ps="box">ボックス</button><button data-ps="block">ブロック</button></span></div>
+        <div id="typechips" style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0"></div>
+        <div style="display:flex;gap:6px"><input class="inp" id="newtype" placeholder="球種名" style="flex:1"><button class="btn" id="addtype">追加</button><span style="align-self:center">${help("先頭9つがキー 1〜9。向きは右投手を捕手から見たもの")}</span></div>
+      </details>
+      <datalist id="types"></datalist>
+      <div class="list" id="list"></div>
+    </div></div>`;
+
+  const vid = $("#vid"), stage = $("#stage");
+  let loaded = null, FD = 1 / 30, lastMT = null;
+  // 拡大: ホイールでカーソル位置を中心に拡大、ドラッグで移動、ダブルクリックか 0 で等倍。球を移っても倍率は保つ
+  let Z = 1, TX = 0, TY = 0;
+  const clampPan = () => {
+    const mx = (Z - 1) * stage.clientWidth / 2, my = (Z - 1) * stage.clientHeight / 2;
+    TX = Math.max(-mx, Math.min(mx, TX)); TY = Math.max(-my, Math.min(my, TY));
+  };
+  const layout = () => {
+    const rot = rotOf[P[cur]?.name], W = stage.clientWidth, H = stage.clientHeight;
+    clampPan();
+    const zt = `translate(-50%,-50%) translate(${TX}px,${TY}px) scale(${Z})`;
+    if (rot === "ccw" || rot === "cw") {
+      Object.assign(vid.style, {width: H + "px", height: W + "px", transform: `${zt} rotate(${rot === "ccw" ? -90 : 90}deg)`});
+    } else Object.assign(vid.style, {width: W + "px", height: H + "px", transform: zt});
+    const zb = $("#zreset"); zb.hidden = Z === 1; zb.textContent = `×${Z.toFixed(1)}`;
+    stage.classList.toggle("zoomed", Z > 1);
+  };
+  const zoomAt = (nz, cx = 0, cy = 0) => {   // cx, cy: ステージ中央からのずれ(px)
+    nz = Math.max(1, Math.min(6, nz));
+    TX = cx - (cx - TX) * nz / Z; TY = cy - (cy - TY) * nz / Z; Z = nz;
+    if (Z === 1) TX = TY = 0;
+    layout();
+  };
+  stage.addEventListener("wheel", e => {
+    e.preventDefault();
+    const r = stage.getBoundingClientRect();
+    zoomAt(Z * Math.exp(-e.deltaY * 0.0015), e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
+  }, {passive: false});
+  stage.addEventListener("pointerdown", e => {
+    if (Z === 1 || e.button !== 0 || e.target.closest("button")) return;
+    const x0 = e.clientX - TX, y0 = e.clientY - TY;
+    stage.setPointerCapture(e.pointerId); stage.classList.add("panning");
+    stage.onpointermove = ev => { TX = ev.clientX - x0; TY = ev.clientY - y0; layout(); };
+    stage.onpointerup = stage.onpointercancel = () => { stage.onpointermove = stage.onpointerup = stage.onpointercancel = null; stage.classList.remove("panning"); };
+  });
+  stage.addEventListener("dblclick", e => { if (!e.target.closest("button")) zoomAt(1); });
+  $("#zreset").onclick = () => zoomAt(1);
+  resizeHandler = layout; window.addEventListener("resize", layout);
+  vid.onerror = () => $("#vidnote").textContent = "この動画はブラウザで再生できません(HEVC 非対応)";
+  // シークバー: 動画全体。この動画にある球の位置に目盛り、今の球は太く
+  const fmtT = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
+  // 今の球の前後だけを拡大したシークバー(開始1秒前〜リリース3秒後、0.1秒刻み)
+  let FW = [0, 1];
+  const tick = () => {
+    const d = vid.duration || 0, t = vid.currentTime;
+    $("#now").textContent = fmtT(t);
+    if (d) { const x = (t / d * 100) + "%"; $("#tlfill").style.width = x; $("#tlhead").style.left = x; }
+    const f = (t - FW[0]) / (FW[1] - FW[0]);
+    $("#fhead").style.left = (Math.max(0, Math.min(1, f)) * 100) + "%";
+    $("#fhead").classList.toggle("out", f < 0 || f > 1);
+  };
+  const drawFine = () => {
+    const p = P[cur]; if (!p) return;
+    FW = [Math.max(0, p.start - 1), p.t + 3];
+    const w = FW[1] - FW[0], a = Math.ceil(FW[0] * 10) / 10;
+    let h = "";
+    for (let x = a; x <= FW[1] + 1e-6; x = +(x + .1).toFixed(1)) {
+      const r = x - p.t, big = Math.abs(r - Math.round(r)) < 1e-6;
+      h += `<i class="${big ? "b" : ""}" style="left:${((x - FW[0]) / w * 100).toFixed(3)}%">${big ? `<span>${r > 0 ? "+" : ""}${Math.round(r)}s</span>` : ""}</i>`;
+    }
+    $("#fticks").innerHTML = h;
+    $("#frel").style.left = ((p.t - FW[0]) / w * 100) + "%";
+    tick();
+  };
+  const ftl = $("#ftl");
+  const fSeek = e => { const r = ftl.getBoundingClientRect(); vid.pause(); vid.currentTime = FW[0] + Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (FW[1] - FW[0]); tick(); };
+  ftl.onpointerdown = e => { ftl.setPointerCapture(e.pointerId); fSeek(e); ftl.onpointermove = fSeek;
+    ftl.onpointerup = ftl.onpointercancel = () => ftl.onpointermove = ftl.onpointerup = ftl.onpointercancel = null; };
+  const drawMarks = () => {
+    const d = vid.duration, name = P[cur]?.name;
+    $("#dur").textContent = d ? fmtT(d) : "–";
+    $("#tlmarks").innerHTML = d ? P.map((p, i) => p.name !== name || p.del ? "" :
+      `<i class="${i === cur ? "cur" : ""}" style="left:${(p.t / d * 100).toFixed(3)}%" data-ti="${i}"></i>`).join("") : "";
+    tick();
+  };
+  vid.ontimeupdate = tick;
+  vid.addEventListener("loadedmetadata", drawMarks);
+  let raf = 0;
+  const loop = () => { tick(); raf = vid.paused ? 0 : requestAnimationFrame(loop); };
+  // 画面を移るときは動画を止めてイベントを外す(古い画面の処理が後から動かないように)
+  viewCleanup = () => { cancelAnimationFrame(raf); raf = 0; vid.onplay = vid.onpause = vid.ontimeupdate = vid.onerror = null; vid.pause(); vid.removeAttribute("src"); vid.load(); };
+  vid.addEventListener("play", () => { if (!raf) raf = requestAnimationFrame(loop); });
+  const tl = $("#tl");
+  const tlSeek = e => { const r = tl.getBoundingClientRect(), d = vid.duration; if (d) { vid.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * d; tick(); } };
+  tl.onpointerdown = e => {
+    const m = e.target.closest("[data-ti]");
+    if (m) { seek(+m.dataset.ti); return; }
+    tl.setPointerCapture(e.pointerId); tlSeek(e);
+    tl.onpointermove = tlSeek;
+    tl.onpointerup = tl.onpointercancel = () => tl.onpointermove = tl.onpointerup = tl.onpointercancel = null;
+  };
+  const load = path => { if (path && loaded !== path) { vid.src = "/video?path=" + encodeURIComponent(path); loaded = path; FD = 1 / 30; } };
+  const seek = (i, play = true, render = true) => {
+    if (!P.length) { load(Object.values(pathOf)[0]); layout(); draw(); return; }
+    cur = Math.max(0, Math.min(P.length - 1, i));
+    const p = P[cur];
+    load(pathOf[p.name]);
+    layout();
+    const go = () => { vid.currentTime = p.start; vid.playbackRate = RATE; if (play) vid.play().catch(() => {}); };
+    if (vid.readyState >= 1) go(); else vid.addEventListener("loadedmetadata", go, {once: true});
+    if (render) draw(); else $("#list").querySelectorAll(".pitch").forEach(el => el.classList.toggle("cur", +el.dataset.i === cur));
+    drawMarks(); drawFine();
+    $("#list").querySelector(".pitch.cur")?.scrollIntoView({block: "nearest"});
+  };
+  // 打者の左右: 入れた球はその値、入れていない球は前の球を引き継ぐ
+  const batOf = i => {
+    for (let j = i; j >= 0; j--) if (P[j].bat) return P[j].bat;
+    return "右";
+  };
+  const abName = () => "";
+  const drawTypes = () => {
+    $("#types").innerHTML = TYPES.map(t => `<option value="${esc(t)}">`).join("");
+    $("#typechips").innerHTML = `<div class="tedit">` + TYPES.map((t, k) => {
+      const pd = parseDir(DIRS[t]), dir = pd ? pd.dir : "";
+      return `<span class="muted" style="font-family:var(--num)">${k < 9 ? k + 1 : ""}</span><span>${esc(t)}</span>
+        <select class="inp" data-dir="${k}">${DIR_OPTS.map(([v, l]) => `<option value="${v}" ${dir === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+        <span>${k ? `<a href="#" data-up="${k}" title="前へ" style="color:inherit;text-decoration:none">▲</a>` : ""} <a href="#" data-rm="${k}" title="削除" style="color:inherit;text-decoration:none">✕</a></span>`;
+    }).join("") + `</div>`;
+    const setDir = k => { const t = TYPES[k], d = $(`[data-dir="${k}"]`).value;
+      DIRS[t] = d; saveDirs(); drawTypes(); draw(); };
+    $("#typechips").querySelectorAll("[data-dir]").forEach(x => x.onchange = () => setDir(+x.dataset.dir));
+    $("#typechips").querySelectorAll("[data-rm]").forEach(a => a.onclick = e => { e.preventDefault(); TYPES.splice(+a.dataset.rm, 1); saveTypes(); drawTypes(); });
+    $("#typechips").querySelectorAll("[data-up]").forEach(a => a.onclick = e => { e.preventDefault(); const k = +a.dataset.up; [TYPES[k - 1], TYPES[k]] = [TYPES[k], TYPES[k - 1]]; saveTypes(); drawTypes(); });
+  };
+  let mode = localStorage.getItem("pitchcut.mode") || "list";
+  let autoNext = localStorage.getItem("pitchcut.autonext") === "1";
+  const drawSummary = () => {
+    $("#n-det").textContent = alive().length;
+    const m = res.n_rec != null && alive().length === res.n_rec;
+    const d = alive().length - (res.n_rec ?? 0);
+    $("#badge").innerHTML = res.n_rec == null ? "" : m ? `<span class="lamp on"><i></i>一致</span>` : `<span class="lamp off"><i></i>${d > 0 ? d + " 球多い" : -d + " 球少ない"}</span>`;
+    $("#mode").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.m === mode));
+  };
+  const draw = () => { $("#main .review")?.classList.toggle("single", mode === "single"); mode === "single" ? drawCard() : drawList(); };
+  const noOf = i => P[i].del ? null : P.slice(0, i + 1).filter(p => !p.del).length;
+  const drawCard = () => {
+    drawSummary();
+    if (!P.length) { $("#list").innerHTML = `<div class="empty">投球なし</div>`; return; }
+    const i = cur, p = P[i], bat = batOf(i), co = courseOf(p.cell, bat), inL = bat !== "左";
+    const zone = Array.from({length: 25}, (_, k) => { const r = Math.floor(k / 5), c = k % 5, x = courseOf(k, bat), s = r >= 1 && r <= 3 && c >= 1 && c <= 3;
+      return `<i data-z="${k}" tabindex="0" role="button" title="${x.ball} ${x.label}" class="${s ? "s" : ""} ${p.cell === k ? "on" : ""}">${s ? (r - 1) * 3 + c : ""}</i>`; }).join("");
+    const custom = p.type && !TYPES.includes(p.type);
+    $("#list").innerHTML = `<div class="card">
+      <div class="head">
+        <button class="btn nav" data-go="-1" ${i ? "" : "disabled"} title="前の球 (Alt+←)">◀</button>
+        <div class="count">${p.del ? `<span class="badge">外した球</span>` : `<b>${noOf(i)}</b><span class="of"> / ${alive().length}</span>`}
+          <div class="small muted">${(+p.t).toFixed(1)} 秒 ${p.added ? `<span class="added">追加</span>` : ""}</div></div>
+        <button class="btn nav" data-go="1" ${i < P.length - 1 ? "" : "disabled"} title="次の球 (Alt+→)">▶</button>
+      </div>
+      <div class="padwrap">${padSvg(p.type, THROWS)}<span class="padhelp">${help("球種は捕手から見た変化の向き。ボールを球種へドラッグしても選べます\n矢印キーでその向きの球種(↓→ のように同時押しで斜め。もう一度押すと隣へ)\n1〜9 キーでも選べます\nコースも捕手から見た向き。太枠の内側がストライク")}</span></div>
+      ${TYPES.some(t => !parseDir(DIRS[t])) ? `<div class="chips">${TYPES.map((t, k) => parseDir(DIRS[t]) ? "" : `<button class="chip ${p.type === t ? "on" : ""}" data-type="${esc(t)}">${k < 9 ? `<small>${k + 1}</small>` : ""}${esc(t)}</button>`).join("")}</div>` : ""}
+      <div class="cinfo">
+        <span class="seg">${["右", "左"].map(b => `<button data-bat2="${b}" class="${bat === b ? "on" : ""}">${b}打</button>`).join("")}</span>
+        ${help("前の球の設定を引き継ぎます(B キーで切替)")}
+        <span class="batter">${esc(abName(i))}</span>
+        <span class="clabel">${co.label ? `${esc(co.label)} <small>${co.ball}</small>` : ""}</span>
+      </div>
+      <div class="zonewrap"><div class="bslot">${inL ? batterSvg(bat, 258) : ""}</div><div class="bigzone">${zone}</div><div class="bslot">${inL ? "" : batterSvg(bat, 258)}</div></div>
+      <div class="cfoot">
+        <input class="inp" id="c-type" list="types" placeholder="その他の球種" value="${custom ? esc(p.type) : ""}" style="width:140px;padding:4px 10px">
+        <span style="flex:1"></span>
+        <button class="btn" id="c-del" title="誤検出として外す (Del)">${p.del ? "戻す" : "外す"}</button>
+      </div></div>`;
+    const L = $("#list"), B = L;
+    L.querySelectorAll("[data-go]").forEach(b => b.onclick = () => seek(cur + +b.dataset.go));
+    L.querySelectorAll("[data-type]").forEach(b => b.onclick = e => { e.stopPropagation(); p.type = p.type === b.dataset.type ? "" : b.dataset.type; save(); drawCard(); });
+    // 真ん中のボールを球種の方へドラッグして離すと選ぶ
+    const svg = L.querySelector(".pad"), bg = svg?.querySelector(".ballg");
+    if (bg) bg.onpointerdown = e => {
+      e.preventDefault(); bg.setPointerCapture(e.pointerId);
+      const inv = svg.getScreenCTM().inverse();
+      let hot = null;
+      bg.onpointermove = ev => {
+        const q = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(inv), r = Math.hypot(q.x, q.y), k = Math.min(1, 34 / (r || 1));
+        bg.setAttribute("transform", `translate(${(q.x * k).toFixed(1)} ${(q.y * k).toFixed(1)})`);
+        hot = r > 20 ? pickByAngle(Math.atan2(q.y, q.x) * 180 / Math.PI, null, THROWS, false) : null;
+        svg.querySelectorAll(".arw").forEach(g => g.classList.toggle("hot", !!hot && !!g.querySelector(`text[data-type="${CSS.escape(hot)}"]`)));
+        svg.querySelectorAll(".bx").forEach(g => g.classList.toggle("hot", !!hot && g.dataset.type === hot));
+      };
+      bg.onpointerup = bg.onpointercancel = () => {
+        bg.onpointermove = bg.onpointerup = bg.onpointercancel = null;
+        if (hot) { p.type = hot; save(); }
+        drawCard();
+      };
+    };
+    $("#c-type").onchange = e => { p.type = e.target.value.trim(); if (addType(p.type)) drawTypes(); save(); drawCard(); };
+    B.querySelectorAll("[data-bat2]").forEach(b => b.onclick = () => { p.bat = b.dataset.bat2; save(); drawCard(); });
+    B.querySelectorAll(".bigzone i").forEach(z => z.onclick = () => { const k = +z.dataset.z; p.cell = p.cell === k ? null : k; save();
+      if (autoNext && p.cell != null && cur < P.length - 1) seek(cur + 1); else drawCard(); });
+    $("#c-del").onclick = () => { p.del = !p.del; save(); drawCard(); };
+  };
+  const drawList = () => {
+    $("#below").innerHTML = "";
+    let n = 0;
+    $("#list").innerHTML = P.map((p, i) => {
+      const no = p.del ? "–" : ++n;
+      const bat = batOf(i), co = courseOf(p.cell, bat);
+      const zone = Array.from({length: 25}, (_, k) => { const r = Math.floor(k / 5), c = k % 5, x = courseOf(k, bat);
+        return `<i data-z="${k}" tabindex="0" role="button" title="${x.ball} ${x.label}" class="${r >= 1 && r <= 3 && c >= 1 && c <= 3 ? "s" : ""} ${p.cell === k ? "on" : ""}"></i>`; }).join("");
+      const inL = bat !== "左";
+      return `<div class="pitch ${i === cur ? "cur" : ""} ${p.del ? "del" : ""}" data-i="${i}">
+        <div class="no">${no}</div>
+        <div><div class="who">${esc(abName(i))}</div><div class="meta">${(+p.t).toFixed(1)}秒 ${p.added ? `<span class="added">追加</span>` : ""}</div>
+          <div class="tags"><input list="types" placeholder="球種" value="${esc(p.type)}" data-f="type">
+          <button class="btn small" data-bat title="打者の左右(B キー)。次の打者以降も引き継ぎます" style="${p.bat ? "" : "opacity:.6"}">${bat}打</button>
+          </div><div class="course">${co.label ? `<b>${esc(co.label)}</b> <span class="muted">${co.ball}</span>` : `<span class="muted">—</span>`}</div></div>
+        <div style="display:flex;gap:8px;align-items:center"><div class="zonewrap"><div class="bslot sm">${inL ? batterSvg(bat, 79) : ""}</div><div class="zone">${zone}</div><div class="bslot sm">${inL ? "" : batterSvg(bat, 79)}</div></div>
+          <button class="btn small" data-del title="${p.del ? "戻す" : "誤検出として外す"}">${p.del ? "戻す" : "✕"}</button></div>
+      </div>`;
+    }).join("") || `<div class="empty">投球なし</div>`;
+    drawSummary();
+    $("#list").querySelectorAll(".pitch").forEach(el => {
+      const i = +el.dataset.i;
+      el.onclick = e => { if (e.target.closest("input,.zone,button")) return; seek(i); };
+      el.querySelector("input").oninput = e => { P[i].type = e.target.value; save(); };
+      el.querySelector("input").onchange = e => { if (addType(e.target.value)) drawTypes(); };
+      el.querySelector("[data-bat]").onclick = () => { P[i].bat = batOf(i) === "右" ? "左" : "右"; save(); drawList(); };
+      el.querySelector("input").onfocus = () => { if (cur !== i) seek(i, false, false); };
+      el.querySelectorAll(".zone i").forEach(z => z.onclick = () => { const k = +z.dataset.z; P[i].cell = P[i].cell === k ? null : k; save(); drawList(); });
+      el.querySelector("[data-del]").onclick = () => { P[i].del = !P[i].del; save(); drawList(); };
+    });
+  };
+  const addHere = () => {
+    const path = loaded; if (!path) return;
+    const name = Object.keys(pathOf).find(k => pathOf[k] === path);
+    const t = +vid.currentTime.toFixed(1);
+    P.push({name, t, start: Math.max(+(t + .5 - lead).toFixed(1), 0), type: "", cell: null, del: false, added: true});
+    const order = Object.keys(pathOf);
+    P.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name) || a.t - b.t);
+    save(); seek(P.findIndex(p => p.name === name && p.t === t), false);
+  };
+  $("#prev").onclick = () => seek(cur - 1);
+  $("#sprev").onclick = () => seek(cur - 1);
+  $("#snext").onclick = () => seek(cur + 1);
+  $("#mode").querySelectorAll("button").forEach(b => b.onclick = () => { mode = b.dataset.m; localStorage.setItem("pitchcut.mode", mode); draw(); });
+  $("#next").onclick = () => seek(cur + 1);
+  $("#play").onclick = () => vid.paused ? vid.play() : vid.pause();
+  vid.onplay = () => $("#play").textContent = "❚❚"; vid.onpause = () => $("#play").textContent = "▶";
+  $("#replay").onclick = () => seek(cur);
+  const setRate = r => { RATE = r; vid.playbackRate = r; localStorage.setItem("pitchcut.rate", r);
+    $("#rate").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.r === r)); };
+  $("#rate").querySelectorAll("button").forEach(b => b.onclick = () => setRate(+b.dataset.r));
+  setRate(RATE);
+  // コマ送り: 1コマの長さは再生中に実際のフレーム間隔から測る(測れるまでは 30fps とみなす)
+  lastMT = null;
+  const onFrame = (_, m) => { if (lastMT != null) { const d = m.mediaTime - lastMT; if (d > 0.004 && d < FD * 1.5) FD = Math.min(FD, d); } lastMT = m.mediaTime; vid.requestVideoFrameCallback(onFrame); };
+  if (vid.requestVideoFrameCallback) vid.requestVideoFrameCallback(onFrame);
+  vid.addEventListener("seeking", () => lastMT = null);
+  const step = n => { vid.pause(); vid.currentTime = Math.max(0, vid.currentTime + n * FD + 1e-4); };
+  $("#fback").onclick = () => step(-1);
+  $("#ffwd").onclick = () => step(1);
+  $("#add").onclick = addHere;
+  $("#csv").onclick = () => {
+    const rows = [["番号", "動画ファイル名", "開始秒", "リリース秒", "打者", "球種", "コース", "ストライク/ボール", "追加"]];
+    let n = 0;
+    P.forEach((p, i) => { if (p.del) return; const b = batOf(i), co = courseOf(p.cell, b);
+      rows.push([++n, p.name, p.start, p.t, b + "打", p.type, co.label, co.ball, p.added ? "手動" : ""]); });
+    const csv = "﻿" + rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(",")).join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv"}));
+    a.download = `pitchcut_${(res.date || job.date || "").replace(/\//g, "")}_${res.inning || job.inning || ""}.csv`;
+    a.click();
+  };
+  keyHandler = e => {
+    if (e.ctrlKey || e.metaKey) return;   // Ctrl / ⌘ 付きはブラウザの操作に任せる
+    const arrow = e.key === "ArrowLeft" || e.key === "ArrowRight";
+    const typing = e.target.matches("input,select,textarea");
+    // Alt+← → は入力中でも前後の球(ブラウザの「戻る」にしない)
+    if (arrow && e.altKey) { e.preventDefault(); seek(cur + (e.key === "ArrowRight" ? 1 : -1), true, !typing); return; }
+    if (typing) { if (e.key === "Escape") e.target.blur(); return; }
+    // コースのマスはキーボードでも選べる(Tab で移動して Enter / Space)
+    if (e.target.matches("[data-z]") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.target.click(); return; }
+    if (e.target.matches("button")) e.target.blur();   // ボタンにフォーカスが残っていても Space で再生/停止にする
+    // 前後の球: PageUp / PageDown(一覧表示では ← → だけでも)
+    if (e.key === "PageUp" || e.key === "PageDown" || (arrow && mode !== "single")) {
+      seek(cur + (e.key === "ArrowRight" || e.key === "PageDown" ? 1 : -1));
+      e.preventDefault(); return;
+    }
+    // 1球ずつ表示の矢印キーは球種(同時押しで斜め)
+    if (e.key.startsWith("Arrow")) held.add(e.key);
+    if (mode === "single" && P[cur] && e.key.startsWith("Arrow")) {
+      if (!e.repeat) {
+        const vx = held.has("ArrowRight") - held.has("ArrowLeft"), vy = held.has("ArrowDown") - held.has("ArrowUp");
+        const t = (vx || vy) && pickByAngle(Math.atan2(vy, vx) * 180 / Math.PI, P[cur].type, THROWS);
+        if (t) { P[cur].type = t; save(); draw(); }
+      }
+      e.preventDefault(); return;
+    }
+    if (e.key === " ") vid.paused ? vid.play() : vid.pause();
+    else if (e.key === ",") step(-1);
+    else if (e.key === ".") step(1);
+    else if (e.key === "<" || e.key === ">") { const k = RATES.indexOf(RATE) + (e.key === ">" ? 1 : -1); if (RATES[k]) setRate(RATES[k]); }
+    else if (e.key === "r" || e.key === "R") seek(cur);
+    else if (e.key === "+" || e.key === ";") zoomAt(Z * 1.25);
+    else if (e.key === "-") zoomAt(Z / 1.25);
+    else if (e.key === "0") zoomAt(1);
+    else if ((e.key === "Delete" || e.key === "Backspace") && P[cur]) { P[cur].del = !P[cur].del; save(); draw(); }
+    else if (e.key === "a" || e.key === "A") addHere();
+    else if (/^[1-9]$/.test(e.key) && P[cur] && TYPES[+e.key - 1]) { P[cur].type = TYPES[+e.key - 1]; save(); draw(); }
+    else if ((e.key === "b" || e.key === "B") && P[cur]) { P[cur].bat = batOf(cur) === "右" ? "左" : "右"; save(); draw(); }
+    else return;
+    e.preventDefault();
+  };
+  const held = new Set();
+  keyUpHandler = e => { held.delete(e.key); if (e.key === "Alt") e.preventDefault(); };   // Alt を離してもブラウザのメニューに移らないように
+  document.addEventListener("keydown", keyHandler);
+  document.addEventListener("keyup", keyUpHandler);
+  window.onbeforeunload = () => dirty ? "" : undefined;
+  const drawThrows = () => $("#throws").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.t === THROWS));
+  $("#throws").querySelectorAll("button").forEach(b => b.onclick = () => { THROWS = b.dataset.t; drawThrows(); save(); draw(); });
+  drawThrows();
+  const drawPadStyle = () => $("#padstyle").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.ps === PAD_STYLE));
+  $("#padstyle").querySelectorAll("button").forEach(b => b.onclick = () => { PAD_STYLE = b.dataset.ps; localStorage.setItem("pitchcut.padstyle", PAD_STYLE); drawPadStyle(); draw(); });
+  drawPadStyle();
+  $("#c-auto").checked = autoNext;
+  $("#c-auto").onchange = e => { autoNext = e.target.checked; localStorage.setItem("pitchcut.autonext", autoNext ? "1" : "0"); };
+  $("#addtype").onclick = () => { if (addType($("#newtype").value)) { $("#newtype").value = ""; drawTypes(); } };
+  $("#newtype").onkeydown = e => { if (e.key === "Enter") $("#addtype").click(); };
+  drawTypes(); seek(0, false);
+}
+
+route();
+</script>
+</body>
+</html>

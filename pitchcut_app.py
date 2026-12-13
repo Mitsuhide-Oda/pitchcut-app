@@ -1,0 +1,340 @@
+"""pitchcut を画面から使うためのローカルアプリ(このPCのブラウザだけで開く)。
+
+  python pitchcut_app.py [--videos 動画フォルダ] [--port 8765]
+
+できること
+  - 動画フォルダからイニングを選んで解析(日付・イニングはフォルダ名とファイル名から自動で埋める)
+  - 結果の確認: 投球ごとに動画をその位置から再生、誤検出の削除・見逃しの追加
+  - 球種・コースの入力と CSV 書き出し
+"""
+import argparse, json, os, re, subprocess, sys, threading, time, urllib.parse, uuid, webbrowser
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+
+FROZEN = getattr(sys, "frozen", False)
+HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))     # app/ と models/ のある場所
+EXE_DIR = os.path.dirname(sys.executable) if FROZEN else HERE                  # 同梱の ffmpeg を探す場所
+DATA = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~/.local/share"), "pitchcut")
+RUNS = os.path.join(DATA, "runs")
+CONFIG = os.path.join(DATA, "config.json")
+VIDEO_EXT = (".mov", ".mp4", ".m4v", ".avi", ".mkv")
+ZEN = str.maketrans("０１２３４５６７８９", "0123456789")
+CFG = {"videos": os.path.expanduser("~/Videos")}
+JOBS = {}            # job_id -> {"proc"}
+
+
+def use_bundled_ffmpeg():
+    """exe と同じフォルダ(または ffmpeg/ の下)に ffmpeg.exe があれば、それを使う"""
+    for d in (os.path.join(EXE_DIR, "ffmpeg"), EXE_DIR):
+        if os.path.exists(os.path.join(d, "ffmpeg.exe")):
+            os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
+            return
+
+
+def analyze_cmd():
+    """解析は別プロセスで動かす(exe 版は自分自身を --analyze 付きで起動)"""
+    return [sys.executable, "--analyze"] if FROZEN else [sys.executable, os.path.join(HERE, "pitchcut.py")]
+
+
+# ---------- 設定 ----------
+def load_config():
+    c = read_json(CONFIG) or {}
+    if c.get("videos"):
+        CFG["videos"] = c["videos"]
+
+
+def save_config():
+    os.makedirs(DATA, exist_ok=True)
+    write_json(CONFIG, {"videos": CFG["videos"]}, indent=1)
+
+
+def pick_folder():
+    """フォルダ選択ダイアログ(Windows 標準)を出す。キャンセルなら None"""
+    import tkinter as tk
+    from tkinter import filedialog
+    root = tk.Tk(); root.withdraw(); root.attributes("-topmost", True)
+    try:
+        d = filedialog.askdirectory(initialdir=CFG["videos"] if os.path.isdir(CFG["videos"]) else None,
+                                    title="動画フォルダを選ぶ", parent=root)
+    finally:
+        root.destroy()
+    return os.path.abspath(d) if d else None
+
+
+# ---------- 動画一覧 ----------
+def guess_date(folder, fname):
+    """フォルダ名を優先(ファイル名の年が間違っていることがある)。'YYYY/MM/DD' か ''"""
+    for s in (folder, fname):
+        m = re.match(r"(\d{4})[_\-.](\d{1,2})[_\-.]-?(\d{1,2})", s)
+        if m:
+            return f"{m.group(1)}/{int(m.group(2)):02d}/{int(m.group(3)):02d}"
+    return ""
+
+
+def group_files(full, files):
+    groups = {}
+    for f in files:
+        m = re.search(r"_([0-9０-９]+)回", f)
+        key = (m.group(1).translate(ZEN) + "回") if m else f
+        groups.setdefault(key, []).append(f)
+    items = [{"label": k, "inning_no": int(k[:-1]) if k.endswith("回") and k[:-1].isdigit() else None,
+              "files": v, "paths": [os.path.join(full, f) for f in v]}
+             for k, v in groups.items()]
+    items.sort(key=lambda x: (x["inning_no"] is None, x["inning_no"] or 0, x["label"]))
+    return items
+
+
+def list_videos():
+    root = CFG["videos"]
+    out = []
+    if not os.path.isdir(root):
+        return {"root": root, "folders": [], "error": "動画フォルダが見つかりません"}
+    here = sorted(f for f in os.listdir(root) if f.lower().endswith(VIDEO_EXT))
+    if here:   # フォルダ直下の動画もひとまとまりとして出す
+        out.append({"folder": os.path.basename(root.rstrip("\\/")) or root, "date": guess_date(os.path.basename(root), here[0]),
+                    "items": group_files(root, here)})
+    for d in sorted(os.listdir(root)):
+        full = os.path.join(root, d)
+        if not os.path.isdir(full):
+            continue
+        try:
+            files = sorted(f for f in os.listdir(full) if f.lower().endswith(VIDEO_EXT))
+        except OSError:
+            continue
+        if files:
+            out.append({"folder": d, "date": guess_date(d, files[0]), "items": group_files(full, files)})
+    return {"root": root, "folders": out}
+
+
+def write_json(path, obj, **kw):
+    """一時ファイルに書いてから置き換える(書きかけを読まれないように)"""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, **kw)
+    os.replace(tmp, path)
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+# ---------- 解析ジョブ ----------
+def start_job(p):
+    paths = p["paths"]
+    for x in paths:
+        if not inside(x, CFG["videos"]) or not os.path.isfile(x):
+            raise ValueError("動画フォルダの外のファイルは指定できません")
+    expected = str(p.get("expected", "")).strip()
+    if p.get("source") == "count" and expected and not expected.isdigit():
+        raise ValueError("球数は整数で入れてください")
+    jid = time.strftime("%Y%m%d_%H%M%S_") + uuid.uuid4().hex[:4]
+    out = os.path.join(RUNS, jid)
+    os.makedirs(out)
+    cmd = [*analyze_cmd(), *paths, "--out", out]
+    if p.get("date"): cmd += ["--date", p["date"]]
+    if p.get("inning"): cmd += ["--inning", p["inning"]]
+    if p.get("source") == "count" and expected:
+        cmd += ["--expected", expected]
+    if p.get("device") in ("cpu", "dml"): cmd += ["--device", p["device"]]
+    if p.get("rotate") in ("cw", "ccw", "none"): cmd += ["--rotate", p["rotate"]]
+    write_json(os.path.join(out, "job.json"), {**p, "id": jid, "created": time.time(), "cmd": cmd}, indent=1)
+    log = open(os.path.join(out, "log.txt"), "w", encoding="utf-8")
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
+    proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=DATA, env=env,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    JOBS[jid] = {"proc": proc}
+    threading.Thread(target=lambda: (proc.wait(), log.close()), daemon=True).start()
+    return jid
+
+
+def job_state(jid):
+    out = os.path.join(RUNS, jid)
+    if not os.path.isdir(out):
+        return None
+    st = {"id": jid}
+    st["job"] = read_json(os.path.join(out, "job.json")) or {}
+    lp = os.path.join(out, "log.txt")
+    lines = open(lp, encoding="utf-8", errors="replace").read().replace("\x00", "").splitlines() if os.path.exists(lp) else []
+    st["log"] = [l for l in lines if not l.startswith("load ") and "onnxruntime" not in l][-60:]
+    st["result"] = read_json(os.path.join(out, "result.json"))
+    st["review"] = read_json(os.path.join(out, "review.json"))
+    j = JOBS.get(jid)
+    if j and j["proc"].poll() is None:
+        st["status"] = "running"
+    elif st["result"]:
+        st["status"] = "done"
+    elif j:
+        st["status"] = "failed"
+    else:
+        st["status"] = "failed" if lines else "unknown"
+    return st
+
+
+def list_runs():
+    out = []
+    if not os.path.isdir(RUNS):
+        return out
+    for jid in sorted(os.listdir(RUNS), reverse=True):
+        st = job_state(jid)
+        if not st:
+            continue
+        j, r = st["job"], st["result"] or {}
+        out.append({"id": jid, "status": st["status"], "date": j.get("date", ""), "inning": j.get("inning", ""),
+                    "files": [os.path.basename(x) for x in j.get("paths", [])], "summary": r.get("summary", ""),
+                    "match": r.get("match"), "reviewed": bool(st["review"])})
+    return out
+
+
+def inside(path, root):
+    try:
+        return os.path.commonpath([os.path.realpath(path), os.path.realpath(root)]) == os.path.realpath(root)
+    except ValueError:
+        return False
+
+
+# ---------- HTTP ----------
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def send_json(self, obj, code=200):
+        b = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(n) or b"{}")
+
+    def do_GET(self):
+        u = urllib.parse.urlparse(self.path)
+        q = dict(urllib.parse.parse_qsl(u.query))
+        try:
+            if u.path in ("/", "/index.html"):
+                return self.send_file(os.path.join(HERE, "app", "index.html"), "text/html; charset=utf-8")
+            if u.path == "/api/videos":
+                return self.send_json(list_videos())
+            if u.path == "/api/runs":
+                return self.send_json(list_runs())
+            m = re.match(r"^/api/runs/([\w]+)$", u.path)
+            if m:
+                st = job_state(m.group(1))
+                return self.send_json(st) if st else self.send_json({"error": "not found"}, 404)
+            if u.path == "/video":
+                p = q.get("path", "")
+                if not (inside(p, CFG["videos"]) and os.path.isfile(p)):
+                    return self.send_json({"error": "forbidden"}, 403)
+                return self.send_file(p, "video/quicktime" if p.lower().endswith(".mov") else "video/mp4")
+            m = re.match(r"^/runs/([\w]+)/(p\d{3}\.png)$", u.path)
+            if m:
+                return self.send_file(os.path.join(RUNS, m.group(1), m.group(2)), "image/png")
+            self.send_json({"error": "not found"}, 404)
+        except (ConnectionError, BrokenPipeError):
+            pass
+        except Exception as e:  # 画面にエラーを出す
+            self.send_json({"error": f"{type(e).__name__}: {e}"}, 500)
+
+    def do_POST(self):
+        u = urllib.parse.urlparse(self.path)
+        if self.headers.get("Origin") not in (None, f"http://127.0.0.1:{self.server.server_port}",
+                                              f"http://localhost:{self.server.server_port}"):
+            return self.send_json({"error": "forbidden"}, 403)
+        try:
+            if u.path == "/api/run":
+                return self.send_json({"id": start_job(self.body())})
+            if u.path == "/api/pickfolder":
+                d = pick_folder()
+                if d:
+                    CFG["videos"] = d
+                    save_config()
+                return self.send_json({"root": CFG["videos"], "changed": bool(d)})
+            m = re.match(r"^/api/runs/([\w]+)/review$", u.path)
+            if m and os.path.isdir(os.path.join(RUNS, m.group(1))):
+                rv = self.body()
+                rv["saved"] = time.time()
+                write_json(os.path.join(RUNS, m.group(1), "review.json"), rv, indent=1)
+                return self.send_json({"ok": True})
+            m = re.match(r"^/api/runs/([\w]+)/stop$", u.path)
+            if m and m.group(1) in JOBS:
+                JOBS[m.group(1)]["proc"].terminate()
+                return self.send_json({"ok": True})
+            self.send_json({"error": "not found"}, 404)
+        except Exception as e:
+            self.send_json({"error": f"{type(e).__name__}: {e}"}, 400)
+
+    def send_file(self, path, ctype):
+        if not os.path.isfile(path):
+            return self.send_json({"error": "not found"}, 404)
+        size = os.path.getsize(path)
+        rng = self.headers.get("Range")
+        start, end = 0, size - 1
+        if rng:
+            m = re.match(r"bytes=(\d*)-(\d*)", rng)
+            if m:
+                if m.group(1):
+                    start = int(m.group(1)); end = int(m.group(2)) if m.group(2) else size - 1
+                elif m.group(2):
+                    start = max(size - int(m.group(2)), 0)
+            end = min(end, size - 1)
+            if start > end or start >= size:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        else:
+            self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        with open(path, "rb") as f:
+            f.seek(start)
+            left = end - start + 1
+            while left > 0:
+                b = f.read(min(1 << 20, left))
+                if not b:
+                    break
+                self.wfile.write(b)
+                left -= len(b)
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "--analyze":   # exe 版の解析プロセス
+        use_bundled_ffmpeg()
+        import pitchcut
+        return pitchcut.main(sys.argv[2:])
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--videos", help="動画フォルダ(この下の試合ごとのフォルダを一覧にする)。省略時は前回のフォルダ")
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--no-browser", action="store_true")
+    a = ap.parse_args()
+    os.makedirs(RUNS, exist_ok=True)
+    load_config()
+    if a.videos:
+        CFG["videos"] = os.path.abspath(a.videos)
+        save_config()
+    use_bundled_ffmpeg()
+    srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)
+    url = f"http://127.0.0.1:{a.port}/"
+    print(f"pitchcut: {url}  (動画フォルダ: {CFG['videos']})", flush=True)
+    print("この窓を閉じると終了します。", flush=True)
+    if not a.no_browser:
+        webbrowser.open(url)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

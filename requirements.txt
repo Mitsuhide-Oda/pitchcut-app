@@ -1,0 +1,6 @@
+# rtmlib は CPU 版の onnxruntime を引き込むので、依存なしで別に入れる(README 参照)
+numpy
+opencv-python-headless
+tqdm
+scipy
+onnxruntime-directml
