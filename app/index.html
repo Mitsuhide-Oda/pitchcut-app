@@ -246,6 +246,8 @@ header h1 .lp{color:var(--acc)}
 .pad .bx text{fill:var(--ink);font-size:17px;font-weight:600;pointer-events:none}
 .pad .bx .key{font-family:var(--num);font-size:12px;font-weight:400;fill:#9aa19d}
 .pad .bx.on rect{fill:var(--acc);stroke:var(--acc)}
+.pad .bx.sug rect{stroke:var(--acc);stroke-width:2;stroke-dasharray:6 4}
+.chip.sug{outline:2px dashed var(--acc);outline-offset:-2px}
 .pad .bx.on text,.pad .bx.on .key{fill:#fff}
 .pad .spoke{stroke:#dde1de;stroke-width:2}
 .pad .spoke.on{stroke:var(--acc)}
@@ -467,7 +469,7 @@ const ANG = {U: 270, R0: 0, R30: 30, R60: 60, D: 90, L60: 120, L30: 150, L0: 180
 const parseDir = d => { const m = (d || "").match(/^([A-Z]+\d*)(?::(\d))?$/); return m && m[1] in ANG ? {dir: m[1], amt: +(m[2] || 0)} : null; };
 // ボックス表示: ボールのまわりに球種名の箱を向きの位置に置く(捕手から見た向き。左投手は左右反転)
 const BOX_POS = {U: [0, -64], R0: [150, 0], R30: [150, 48], R60: [116, 96], D: [0, 140], L60: [-116, 96], L30: [-150, 48], L0: [-150, 0]};
-function padSvgBox(sel, throws) {
+function padSvgBox(sel, throws, sug) {
   const M = throws === "左" ? -1 : 1, H = 38;
   const BW = Math.max(96, ...TYPES.filter(t => parseDir(DIRS[t])).map((t, k) => (t.length + 1.4) * 17.5 + 22));   // 箱の幅はいちばん長い名前にそろえる
   const slots = {};
@@ -482,7 +484,7 @@ function padSvgBox(sel, throws) {
       const w = BW;
       const a = Math.atan2(by, bx), r0 = 28;
       spokes += `<line class="spoke ${x.t === sel ? "on" : ""}" x1="${(Math.cos(a) * r0).toFixed(1)}" y1="${(Math.sin(a) * r0).toFixed(1)}" x2="${bx}" y2="${by}"/>`;
-      boxes += `<g class="bx ${x.t === sel ? "on" : ""}" data-type="${esc(x.t)}"><rect x="${(bx - w / 2).toFixed(1)}" y="${by - H / 2}" width="${w.toFixed(1)}" height="${H}"/>
+      boxes += `<g class="bx ${x.t === sel ? "on" : x.t === sug ? "sug" : ""}" data-type="${esc(x.t)}"><rect x="${(bx - w / 2).toFixed(1)}" y="${by - H / 2}" width="${w.toFixed(1)}" height="${H}"/>
         <text x="${bx}" y="${by + 5}" text-anchor="middle">${x.k < 9 ? `<tspan class="key">${x.k + 1} </tspan>` : ""}${esc(x.t)}</text></g>`;
       xs.push(bx - w / 2, bx + w / 2); ys.push(by - H / 2, by + H / 2);
     });
@@ -492,8 +494,8 @@ function padSvgBox(sel, throws) {
   return `<svg class="pad" viewBox="${-hw.toFixed(0)} ${top.toFixed(0)} ${(2 * hw).toFixed(0)} ${(bot - top).toFixed(0)}" width="100%">${spokes}${boxes}<g class="ballg">${ball}</g></svg>`;
 }
 let PAD_STYLE = localStorage.getItem("pitchcut.padstyle") || "box";
-function padSvg(sel, throws) {
-  if (PAD_STYLE === "box") return padSvgBox(sel, throws);
+function padSvg(sel, throws, sug) {
+  if (PAD_STYLE === "box") return padSvgBox(sel, throws, sug);
   const M = throws === "左" ? -1 : 1, N = 4, R0 = 44, BL = 15, GAP = 3, BW = 21, END = R0 + N * (BL + GAP);
   const slots = {};
   TYPES.forEach((t, k) => { const d = parseDir(DIRS[t]); if (d) (slots[d.dir] ||= []).push({t, k, amt: d.amt}); });
@@ -578,7 +580,7 @@ function batterSvg(bat, h) {
 const RATES = [0.1, 0.25, 0.5, 1, 2];
 let TRAIL = localStorage.getItem("pitchcut.trail") !== "0";
 let RATE = RATES.includes(+localStorage.getItem("pitchcut.rate")) ? +localStorage.getItem("pitchcut.rate") : 1;
-const KEYS = "Alt+← →  前後の球(PageUp / PageDown でも)\n矢印キー  球種(一球毎の表示。一覧表示では前後の球)\nSpace  再生 / 停止\n, .  1コマ戻す / 進める\n< >  再生速度を下げる / 上げる\nR  もう一度\nF  全画面\nT  投球の軌跡を表示 / 隠す\n動画をクリック  再生 / 停止\nA  今の位置に投球を追加\nDel  外す / 戻す\n1〜9  球種\nB  打者の左右\nホイール / + −  動画を拡大(ドラッグで移動、ダブルクリックか 0 で等倍)";
+const KEYS = "Alt+← →  前後の球(PageUp / PageDown でも)\n矢印キー  球種(一球毎の表示。一覧表示では前後の球)\nSpace  再生 / 停止\n, .  1コマ戻す / 進める\n< >  再生速度を下げる / 上げる\nR  もう一度\nF  全画面\nT  投球の軌跡を表示 / 隠す\n動画をクリック  再生 / 停止\nA  今の位置に投球を追加\nDel  外す / 戻す\n1〜9  球種\nEnter  点線の候補の球種にする\nB  打者の左右\nホイール / + −  動画を拡大(ドラッグで移動、ダブルクリックか 0 で等倍)";
 function viewReview(id, st) {
   const res = st.result, job = st.job || {};
   const pathOf = {};
@@ -591,6 +593,11 @@ function viewReview(id, st) {
   // 投球の軌跡は解析結果にだけある(確認の保存には入れない)。動画名と時刻で引く
   const TRK = new Map(res.pitches.filter(p => p.track).map(p => [p.name + "|" + (+p.t).toFixed(2), p.track]));
   const trk = p => TRK.get(p.name + "|" + (+p.t).toFixed(2)) || null;
+  // 球速・曲がりと球種の候補(サーバーが入力済みの球から学んで出す)
+  const SUG = st.suggest || {};
+  const sugOf = p => SUG[p.name + "|" + (+p.t).toFixed(2)] || null;
+  const sugType = p => { const s = sugOf(p); return s && s.type && s.conf >= 0.5 && TYPES.includes(s.type) ? s.type : null; };
+  const metrics = p => { const s = sugOf(p); return s ? `<span class="kmh" title="軌跡から求めた目安。球速は30fpsの動画で ±7% ほどずれる。曲がりは直線から下へそれる量(大きいほどよく曲がって落ちる)">${Math.round(s.kmh)} km/h 曲がり ${Math.round(s.bend * 100)}</span>` : ""; };
   let P = st.review?.pitches || res.pitches.map(p => ({name: p.name, t: p.t, start: p.start ?? Math.max(+(p.t + .5 - lead).toFixed(1), 0), type: "", cell: null, del: false, added: false}));
   let cur = 0, saveT = null, dirty = false, gen = 0;
   const save = () => {
@@ -849,11 +856,11 @@ function viewReview(id, st) {
       <div class="head">
         <button class="btn nav" data-go="-1" ${i ? "" : "disabled"} title="前の球 (Alt+←)">◀</button>
         <div class="count">${p.del ? `<span class="badge">外した球</span>` : `<b>${noOf(i)}</b><span class="of"> / ${alive().length}</span>`}
-          <div class="small muted">${(+p.t).toFixed(1)} 秒${trk(p)?.kmh ? `<span class="kmh" title="球速の目安(ボールが進んだ距離とコマ数から。30fps の動画では ±7% ほどずれる)">${trk(p).kmh} km/h</span>` : ""} ${p.added ? `<span class="added">追加</span>` : ""}</div></div>
+          <div class="small muted">${(+p.t).toFixed(1)} 秒${metrics(p)} ${p.added ? `<span class="added">追加</span>` : ""}</div></div>
         <button class="btn nav" data-go="1" ${i < P.length - 1 ? "" : "disabled"} title="次の球 (Alt+→)">▶</button>
       </div>
-      <div class="padwrap">${padSvg(p.type, THROWS)}<span class="padhelp">${help("球種は捕手から見た変化の向き。ボールを球種へドラッグしても選べます\n矢印キーでその向きの球種(↓→ のように同時押しで斜め。もう一度押すと隣へ)\n1〜9 キーでも選べます\nコースも捕手から見た向き。太枠の内側がストライク")}</span></div>
-      ${TYPES.some(t => !parseDir(DIRS[t])) ? `<div class="chips">${TYPES.map((t, k) => parseDir(DIRS[t]) ? "" : `<button class="chip ${p.type === t ? "on" : ""}" data-type="${esc(t)}">${k < 9 ? `<small>${k + 1}</small>` : ""}${esc(t)}</button>`).join("")}</div>` : ""}
+      <div class="padwrap">${padSvg(p.type, THROWS, sugType(p))}<span class="padhelp">${help("球種は捕手から見た変化の向き。ボールを球種へドラッグしても選べます\n矢印キーでその向きの球種(↓→ のように同時押しで斜め。もう一度押すと隣へ)\n1〜9 キーでも選べます\nコースも捕手から見た向き。太枠の内側がストライク")}</span></div>
+      ${TYPES.some(t => !parseDir(DIRS[t])) ? `<div class="chips">${TYPES.map((t, k) => parseDir(DIRS[t]) ? "" : `<button class="chip ${p.type === t ? "on" : sugType(p) === t ? "sug" : ""}" data-type="${esc(t)}">${k < 9 ? `<small>${k + 1}</small>` : ""}${esc(t)}</button>`).join("")}</div>` : ""}
       <div class="cinfo">
         <span class="seg">${["右", "左"].map(b => `<button data-bat2="${b}" class="${bat === b ? "on" : ""}">${b}打</button>`).join("")}</span>
         ${help("前の球の設定を引き継ぎます(B キーで切替)")}
@@ -906,7 +913,7 @@ function viewReview(id, st) {
       return `<div class="pitch ${i === cur ? "cur" : ""} ${p.del ? "del" : ""}" data-i="${i}">
         <div class="no">${no}</div>
         <div><div class="who">${esc(abName(i))}</div><div class="meta">${(+p.t).toFixed(1)}秒 ${p.added ? `<span class="added">追加</span>` : ""}</div>
-          <div class="tags"><input list="types" placeholder="球種" value="${esc(p.type)}" data-f="type">
+          <div class="tags"><input list="types" placeholder="${esc(sugType(p) ? "候補 " + sugType(p) : "球種")}" value="${esc(p.type)}" data-f="type">
           <button class="btn small" data-bat title="打者の左右(B キー)。次の打者以降も引き継ぎます" style="${p.bat ? "" : "opacity:.6"}">${bat}打</button>
           </div><div class="course">${co.label ? `<b>${esc(co.label)}</b> <span class="muted">${co.ball}</span>` : `<span class="muted">—</span>`}</div></div>
         <div style="display:flex;gap:8px;align-items:center"><div class="zonewrap"><div class="bslot sm">${inL ? batterSvg(bat, 79) : ""}</div><div class="zone">${zone}</div><div class="bslot sm">${inL ? "" : batterSvg(bat, 79)}</div></div>
@@ -1024,6 +1031,7 @@ function viewReview(id, st) {
     else if ((e.key === "Delete" || e.key === "Backspace") && P[cur]) { P[cur].del = !P[cur].del; save(); draw(); }
     else if (e.key === "a" || e.key === "A") addHere();
     else if (/^[1-9]$/.test(e.key) && P[cur] && TYPES[+e.key - 1]) { P[cur].type = TYPES[+e.key - 1]; save(); draw(); }
+    else if (e.key === "Enter" && P[cur] && !P[cur].type && sugType(P[cur])) { P[cur].type = sugType(P[cur]); save(); draw(); }
     else if ((e.key === "b" || e.key === "B") && P[cur]) { P[cur].bat = batOf(cur) === "右" ? "左" : "右"; save(); draw(); }
     else return;
     e.preventDefault();

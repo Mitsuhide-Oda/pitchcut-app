@@ -203,6 +203,19 @@ def inside(path, root):
 
 
 # ---------- HTTP ----------
+def type_suggest(jid, st):
+    """球ごとの球速・曲がりと球種の候補(同じ投手で球種を入れた球から学ぶ)"""
+    try:
+        import pitchtype
+        feats = pitchtype.run_features(st["result"])
+        if not feats:
+            return {}
+        return pitchtype.suggest(pitchtype.examples(RUNS, (st.get("job") or {}).get("pitcher") or ""), feats, jid)
+    except Exception as e:
+        print("球種の候補:", e, flush=True)
+        return {}
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -232,6 +245,8 @@ class H(BaseHTTPRequestHandler):
             m = re.match(r"^/api/runs/([\w]+)$", u.path)
             if m:
                 st = job_state(m.group(1))
+                if st and st["status"] == "done":
+                    st["suggest"] = type_suggest(m.group(1), st)
                 return self.send_json(st) if st else self.send_json({"error": "not found"}, 404)
             if u.path == "/video":
                 p = q.get("path", "")
