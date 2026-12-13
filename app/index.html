@@ -188,6 +188,10 @@ tr.click:hover td{background:var(--soft)}
 .sum .big,.card .count b,.pitch .no,#now,.chip small,.bigzone i{font-family:var(--num)}
 .review{gap:0 16px}
 .review>.panel{padding:14px 16px}
+/* 確認画面はウィンドウの幅いっぱいに使い、動画は入る範囲でいちばん大きく */
+main:has(.review){max-width:none;padding:12px 16px}
+main .review{align-items:stretch}
+.review .stage{width:min(100%, calc((100vh - 100px) * 16 / 9));margin:0 auto}
 .stage{background:#111}
 /* 一球毎 */
 .card .count b{font-size:38px;font-weight:600;font-variation-settings:"wdth" 75;line-height:1}
