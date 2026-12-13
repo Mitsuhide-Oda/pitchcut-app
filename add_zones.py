@@ -13,7 +13,10 @@ for d in sys.argv[1:] or sorted(glob.glob(os.path.join(DATA, "runs", "*"))):
     for v in r["videos"]:
         ps = [p for p in r["pitches"] if p["name"] == v["video"] and p.get("track") and "zone" not in p["track"]]
         if not ps or not os.path.exists(v.get("path", "")): continue
-        size = balltrack.probe(v["path"])
+        try:
+            size = balltrack.probe(v["path"])
+        except Exception as e:
+            print(f"{os.path.basename(d)} {v['video']}: 動画の情報を読めませんでした({e})", flush=True); continue
         for p in ps:
             try:
                 p["track"]["zone"] = balltrack.batter_body(v["path"], p["track"], v.get("rotate"), body, size)
