@@ -373,13 +373,19 @@ async function viewRuns() {
   try { runs = await api("/api/runs"); } catch (e) { if (g === routeGen) $("#tbl").textContent = e.message; return; }
   if (g !== routeGen) return;
   if (!runs.length) { $("#tbl").innerHTML = `<div class="empty">まだ結果がありません</div>`; return; }
-  $("#tbl").innerHTML = `<table><tr><th>日付</th><th>イニング</th><th>動画</th><th>結果</th><th></th><th>確認</th></tr>` +
+  $("#tbl").innerHTML = `<table><tr><th>日付</th><th>イニング</th><th>動画</th><th>結果</th><th></th><th>確認</th><th></th></tr>` +
     runs.map(r => `<tr class="click" data-id="${esc(r.id)}"><td>${esc(r.date)}</td><td>${esc(r.inning)}</td>
       <td class="small">${esc(r.files.join(", "))}</td><td>${esc(r.summary || "")}</td>
       <td>${r.status === "running" ? `<span class="badge">解析中</span>` : r.status === "failed" ? `<span class="badge b-ng">失敗</span>` :
         r.match ? `<span class="badge b-ok">一致</span>` : r.match === false ? `<span class="badge b-ng">要確認</span>` : ""}</td>
-      <td>${r.reviewed ? `<span class="badge">確認済み</span>` : ""}</td></tr>`).join("") + `</table>`;
-  $("#tbl").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => location.hash = "#run/" + tr.dataset.id);
+      <td>${r.reviewed ? `<span class="badge">確認済み</span>` : ""}</td>
+      <td>${r.status === "running" ? "" : `<button class="btn" data-delrun title="この結果と確認用の動画を削除(元の動画は消しません)">削除</button>`}</td></tr>`).join("") + `</table>`;
+  $("#tbl").querySelectorAll("tr.click").forEach(tr => tr.onclick = e => {
+    if (!e.target.closest("[data-delrun]")) { location.hash = "#run/" + tr.dataset.id; return; }
+    const r = runs.find(x => x.id === tr.dataset.id);
+    if (!confirm(`${r.date} ${r.inning} の結果を削除します。入力した球種・コースも消えます(元の動画は消えません)。`)) return;
+    api(`/api/runs/${tr.dataset.id}/delete`, {}).then(viewRuns).catch(err => alert(err.message));
+  });
   if (runs.some(r => r.status === "running")) timer = setTimeout(viewRuns, 3000);
 }
 
@@ -644,7 +650,15 @@ function viewReview(id, st) {
   stage.addEventListener("dblclick", e => { if (!e.target.closest("button")) zoomAt(1); });
   $("#zreset").onclick = () => zoomAt(1);
   resizeHandler = layout; window.addEventListener("resize", layout);
-  vid.onerror = () => $("#vidnote").textContent = "この動画を再生できません。iPhone の動画(HEVC)は、Microsoft Store の「HEVC ビデオ拡張機能」を入れると再生できます";
+  vid.onerror = () => {
+    if (loaded && proxyOf[loaded] && vid.src.includes("/runs/")) {   // 確認用の動画が読めなければ元の動画で
+      const t = vid.currentTime; delete proxyOf[loaded];
+      vid.src = "/video?path=" + encodeURIComponent(loaded);
+      vid.addEventListener("loadedmetadata", () => vid.currentTime = t, {once: true});
+      return;
+    }
+    $("#vidnote").textContent = "この動画を再生できません。iPhone の動画(HEVC)は、Microsoft Store の「HEVC ビデオ拡張機能」を入れると再生できます";
+  };
   // シークバー: 動画全体。この動画にある球の位置に目盛り、今の球は太く
   const fmtT = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
   // 今の球の前後だけを拡大したシークバー(開始1秒前〜リリース3秒後、0.1秒刻み)
@@ -697,7 +711,9 @@ function viewReview(id, st) {
     tl.onpointermove = tlSeek;
     tl.onpointerup = tl.onpointercancel = () => tl.onpointermove = tl.onpointerup = tl.onpointercancel = null;
   };
-  const load = path => { if (path && loaded !== path) { vid.src = "/video?path=" + encodeURIComponent(path); loaded = path; FD = 1 / 30; } };
+  // 確認用の軽い動画(解析時に作ったもの)があればそれを、なければ元の動画を再生する
+  const proxyOf = {}; (res.videos || []).forEach(v => { if (v.proxy && pathOf[v.video]) proxyOf[pathOf[v.video]] = `/runs/${id}/${v.proxy}`; });
+  const load = path => { if (path && loaded !== path) { vid.src = proxyOf[path] || "/video?path=" + encodeURIComponent(path); loaded = path; FD = 1 / 30; } };
   const seek = (i, play = true, render = true) => {
     if (!P.length) { load(Object.values(pathOf)[0]); layout(); draw(); return; }
     cur = Math.max(0, Math.min(P.length - 1, i));

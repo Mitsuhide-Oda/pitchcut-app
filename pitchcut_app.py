@@ -238,9 +238,10 @@ class H(BaseHTTPRequestHandler):
                 if not (inside(p, CFG["videos"]) and os.path.isfile(p)):
                     return self.send_json({"error": "forbidden"}, 403)
                 return self.send_file(p, "video/quicktime" if p.lower().endswith(".mov") else "video/mp4")
-            m = re.match(r"^/runs/([\w]+)/(p\d{3}\.png)$", u.path)
+            m = re.match(r"^/runs/([\w]+)/(p\d{3}\.png|proxy_\d+\.mp4)$", u.path)
             if m:
-                return self.send_file(os.path.join(RUNS, m.group(1), m.group(2)), "image/png")
+                return self.send_file(os.path.join(RUNS, m.group(1), m.group(2)),
+                                      "video/mp4" if m.group(2).endswith(".mp4") else "image/png")
             self.send_json({"error": "not found"}, 404)
         except (ConnectionError, BrokenPipeError):
             pass
@@ -279,6 +280,15 @@ class H(BaseHTTPRequestHandler):
                 rv = self.body()
                 rv["saved"] = time.time()
                 write_json(os.path.join(RUNS, m.group(1), "review.json"), rv, indent=1)
+                return self.send_json({"ok": True})
+            m = re.match(r"^/api/runs/([\w]+)/delete$", u.path)
+            if m and os.path.isdir(os.path.join(RUNS, m.group(1))):
+                j = JOBS.get(m.group(1))
+                if j and j["proc"].poll() is None:
+                    return self.send_json({"error": "解析中の結果は削除できません"}, 400)
+                import shutil
+                shutil.rmtree(os.path.join(RUNS, m.group(1)))
+                JOBS.pop(m.group(1), None)
                 return self.send_json({"ok": True})
             m = re.match(r"^/api/runs/([\w]+)/stop$", u.path)
             if m and m.group(1) in JOBS:

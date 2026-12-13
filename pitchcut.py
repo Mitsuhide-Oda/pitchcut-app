@@ -370,6 +370,40 @@ _ROT = {}
 ROT_OVERRIDE = None   # --rotate で指定されたら 'cw' / 'ccw' / 'none'
 
 
+PROXY_ENCODERS = (("nv12", ["h264_mf", "-b:v", "3M"]), ("yuv420p", ["libopenh264", "-b:v", "3M"]),
+                  ("yuv420p", ["libx264", "-preset", "veryfast", "-crf", "23"]))
+
+
+def start_proxy(video, path):
+    """確認画面用の軽い動画(長辺1280・H.264・0.5秒ごとにキーフレーム)を作り始める。
+    HEVC 拡張機能のない PC でも再生でき、シークやコマ送りも速い。返り値は終わるのを待つ関数"""
+    def run():
+        for pix, enc in PROXY_ENCODERS:
+            for hw in (["-hwaccel", "d3d11va"], []):
+                r = subprocess.run(["ffmpeg", "-v", "error", "-y", *hw, "-i", video, "-map", "0:v:0", "-map", "0:a:0?",
+                                    "-vf", f"scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))',format={pix}", "-c:v", enc[0], *enc[1:], "-g", "15",
+                                    "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", path + ".tmp.mp4"],
+                                   capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                if r.returncode == 0 and os.path.getsize(path + ".tmp.mp4") > 0:
+                    os.replace(path + ".tmp.mp4", path)
+                    return True
+        if os.path.exists(path + ".tmp.mp4"):
+            os.remove(path + ".tmp.mp4")
+        return False
+    import threading
+    box = {}
+    th = threading.Thread(target=lambda: box.setdefault("ok", run()), daemon=True)
+    th.start()
+
+    def wait():
+        if th.is_alive():
+            log("    確認用の動画を作成中…")
+        th.join()
+        return box.get("ok", False)
+    return wait
+
+
 def rotation(video):
     """横向きで撮ったのに縦向き(回転情報なし)で保存された動画を見分ける。返り値: 'ccw' / 'cw' / None
     縦長なら左右の端(幅1/12)の青み(B-R)を比べ、空のある側が上に来るよう回す。
@@ -465,6 +499,8 @@ def main(argv=None):
     for vi, video in enumerate(a.video):
         name = os.path.basename(video)
         log(f"[{vi + 1}/{len(a.video)}] {name}")
+        proxy = f"proxy_{vi}.mp4"
+        proxy_done = start_proxy(video, os.path.join(a.out, proxy))   # 解析と並行して作る
         x = load_audio(video)
         cands = catch_candidates(x, a.th) if x is not None else []
         dur = len(x) / SR if x is not None else None
@@ -480,6 +516,10 @@ def main(argv=None):
                 log("    注意: " + more["warning"])
         log(f"    投球と判定: {len(ev)} 球")
         info["pitches"] = len(ev)
+        if proxy_done():
+            info["proxy"] = proxy
+        else:
+            log("    注意: 確認用の動画を作れませんでした(元の動画で再生します)")
         vinfo.append(info)
         for e in ev:
             pitches.append(dict(video=video, name=name, t=e["t"]))
