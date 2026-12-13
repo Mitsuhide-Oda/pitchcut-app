@@ -1,6 +1,8 @@
-"""pitchcut を画面から使うためのローカルアプリ(このPCのブラウザだけで開く)。
+"""pitchcut のアプリ。専用ウィンドウ(Windows 標準の WebView2)で画面を開く。
 
-  python pitchcut_app.py [--videos 動画フォルダ] [--port 8765]
+  python pitchcut_app.py [--videos 動画フォルダ] [--port 8765] [--browser]
+
+--browser を付けるか pywebview が無いときは、いつものブラウザで開く。
 
 できること
   - 動画フォルダからイニングを選んで解析(日付・イニングはフォルダ名とファイル名から自動で埋める)
@@ -20,6 +22,7 @@ VIDEO_EXT = (".mov", ".mp4", ".m4v", ".avi", ".mkv")
 ZEN = str.maketrans("０１２３４５６７８９", "0123456789")
 CFG = {"videos": os.path.expanduser("~/Videos")}
 JOBS = {}            # job_id -> {"proc"}
+WINDOW = None        # アプリ版のウィンドウ(ブラウザで開いているときは None)
 
 
 def use_bundled_ffmpeg():
@@ -49,6 +52,10 @@ def save_config():
 
 def pick_folder():
     """フォルダ選択ダイアログ(Windows 標準)を出す。キャンセルなら None"""
+    if WINDOW:
+        import webview
+        r = WINDOW.create_file_dialog(webview.FOLDER_DIALOG, directory=CFG["videos"] if os.path.isdir(CFG["videos"]) else "")
+        return os.path.abspath(r[0]) if r else None
     import tkinter as tk
     from tkinter import filedialog
     root = tk.Tk(); root.withdraw(); root.attributes("-topmost", True)
@@ -254,6 +261,19 @@ class H(BaseHTTPRequestHandler):
                     CFG["videos"] = d
                     save_config()
                 return self.send_json({"root": CFG["videos"], "changed": bool(d)})
+            if u.path == "/api/savecsv":
+                if not WINDOW:
+                    return self.send_json({"saved": False})   # ブラウザではダウンロードで保存する
+                import webview
+                p = self.body()
+                r = WINDOW.create_file_dialog(webview.SAVE_DIALOG, directory=os.path.expanduser("~/Documents"),
+                                              save_filename=p.get("name") or "pitchcut.csv", file_types=("CSV (*.csv)",))
+                path = r if isinstance(r, str) else (r[0] if r else None)
+                if not path:
+                    return self.send_json({"saved": False, "cancel": True})
+                with open(path, "w", encoding="utf-8", newline="") as f:
+                    f.write(p.get("csv", ""))
+                return self.send_json({"saved": True, "path": path})
             m = re.match(r"^/api/runs/([\w]+)/review$", u.path)
             if m and os.path.isdir(os.path.join(RUNS, m.group(1))):
                 rv = self.body()
@@ -308,6 +328,35 @@ class H(BaseHTTPRequestHandler):
                 left -= len(b)
 
 
+def running_jobs():
+    return [j for j in JOBS.values() if j["proc"].poll() is None]
+
+
+def open_window(url):
+    """専用ウィンドウで開く。閉じたら終了。pywebview / WebView2 が無ければ False"""
+    global WINDOW
+    try:
+        import webview
+    except ImportError:
+        return False
+    WINDOW = webview.create_window("pitchcut", url, width=1440, height=900, min_size=(1100, 700), maximized=True,
+                                   background_color="#ECEEEC")
+
+    def closing():
+        if running_jobs() and not WINDOW.create_confirmation_dialog("pitchcut", "解析中です。終了すると解析は中止されます。終了しますか?"):
+            return False
+        return True
+    WINDOW.events.closing += closing
+    try:
+        webview.start(private_mode=False, storage_path=os.path.join(DATA, "webview"))
+    except Exception:
+        WINDOW = None
+        return False
+    for j in running_jobs():
+        j["proc"].terminate()
+    return True
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "--analyze":   # exe 版の解析プロセス
         use_bundled_ffmpeg()
@@ -316,7 +365,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--videos", help="動画フォルダ(この下の試合ごとのフォルダを一覧にする)。省略時は前回のフォルダ")
     ap.add_argument("--port", type=int, default=8765)
-    ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--browser", action="store_true", help="専用ウィンドウではなく、いつものブラウザで開く")
+    ap.add_argument("--no-browser", action="store_true", help="画面を開かずにサーバーだけ動かす")
     a = ap.parse_args()
     os.makedirs(RUNS, exist_ok=True)
     load_config()
@@ -327,11 +377,28 @@ def main():
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)
     url = f"http://127.0.0.1:{a.port}/"
     print(f"pitchcut: {url}  (動画フォルダ: {CFG['videos']})", flush=True)
-    print("この窓を閉じると終了します。", flush=True)
+    if not (a.browser or a.no_browser):
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        if open_window(url):
+            return
+        print("専用ウィンドウを開けなかったので、ブラウザで開きます。", flush=True)
+        webbrowser.open(url)
+        srv_thread_wait()
+        return
     if not a.no_browser:
         webbrowser.open(url)
+    print("この窓を閉じると終了します。", flush=True)
     try:
         srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+def srv_thread_wait():
+    print("この窓を閉じると終了します。", flush=True)
+    try:
+        while True:
+            time.sleep(3600)
     except KeyboardInterrupt:
         pass
 

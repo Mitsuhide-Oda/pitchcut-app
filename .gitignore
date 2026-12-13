@@ -9,3 +9,4 @@ ffmpeg/
 *.tmp
 .claude/
 build.log
+assets/*.png

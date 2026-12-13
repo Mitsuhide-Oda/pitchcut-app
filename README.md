@@ -6,18 +6,18 @@
 - 記録上の球数を入れておくと、検出数と比べて一致・不一致を出します。
 - すべて手元の PC で動きます。動画をどこかに送ることはありません。
 
-動作環境は Windows 10 / 11 です。GPU(DirectX 12 対応なら AMD・NVIDIA・Intel のどれでも)があれば GPU で、なければ CPU で動きます。
+動作環境は Windows 10 / 11 です。画面の表示には Windows 標準の WebView2(Microsoft Edge と同じ仕組み)を使います。GPU(DirectX 12 対応なら AMD・NVIDIA・Intel のどれでも)があれば GPU で、なければ CPU で動きます。
 
 ## 使い方(exe 版)
 
 1. [Releases](../../releases) から `pitchcut-windows.zip` をダウンロードして展開します。
-2. `pitchcut.exe` をダブルクリックします。ブラウザで画面が開きます。
+2. `pitchcut.exe` をダブルクリックします。pitchcut のウィンドウが開きます。
    - 初回は Windows SmartScreen の警告が出ることがあります。「詳細情報 → 実行」で起動できます。
 3. 「フォルダを選ぶ」で動画フォルダを選びます。
 4. 試合とイニングを選んで「解析する」を押します。5分の動画で、GPU なら約2分、CPU なら約4分かかります。
 5. 確認画面で検出した球を見直し、球種・コースを入れて「CSV 書き出し」を押します。
 
-黒い窓を閉じると終了します。解析結果は `%LOCALAPPDATA%\pitchcut\runs` に保存されます。
+ウィンドウを閉じると終了します。解析結果は `%LOCALAPPDATA%\pitchcut\runs` に保存されます。
 
 ## 動画の置き方
 
@@ -32,6 +32,8 @@
 - フォルダ名の先頭が `2026_03_06` の形なら、日付として読みます。
 - ファイル名に `_1回` があれば、イニングとして読みます。同じイニングの複数ファイルは1つにまとめます。
 - 名前がこの形でなくても使えます。日付とイニングは画面で入れてください。
+
+iPhone で撮った動画(HEVC 形式)を再生するには、Microsoft Store の「HEVC ビデオ拡張機能」が必要です。入っていないと、確認画面で動画が再生できません(解析はできます)。
 
 撮り方の目安は次のとおりです。
 
@@ -65,6 +67,8 @@ python -m venv .venv
 .venv\Scripts\pip install --no-deps rtmlib==0.0.16
 .venv\Scripts\python pitchcut_app.py
 ```
+
+いつものブラウザで開きたいときは `--browser` を付けます。
 
 rtmlib を依存なしで入れるのは、rtmlib が CPU 版の onnxruntime を一緒に入れてしまい、GPU 版(onnxruntime-directml)と競合するためです。
 

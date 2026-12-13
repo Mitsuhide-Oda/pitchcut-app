@@ -644,7 +644,7 @@ function viewReview(id, st) {
   stage.addEventListener("dblclick", e => { if (!e.target.closest("button")) zoomAt(1); });
   $("#zreset").onclick = () => zoomAt(1);
   resizeHandler = layout; window.addEventListener("resize", layout);
-  vid.onerror = () => $("#vidnote").textContent = "この動画はブラウザで再生できません(HEVC 非対応)";
+  vid.onerror = () => $("#vidnote").textContent = "この動画を再生できません。iPhone の動画(HEVC)は、Microsoft Store の「HEVC ビデオ拡張機能」を入れると再生できます";
   // シークバー: 動画全体。この動画にある球の位置に目盛り、今の球は太く
   const fmtT = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
   // 今の球の前後だけを拡大したシークバー(開始1秒前〜リリース3秒後、0.1秒刻み)
@@ -864,10 +864,15 @@ function viewReview(id, st) {
     P.forEach((p, i) => { if (p.del) return; const b = batOf(i), co = courseOf(p.cell, b);
       rows.push([++n, p.name, p.start, p.t, b + "打", p.type, co.label, co.ball, p.added ? "手動" : ""]); });
     const csv = "﻿" + rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(",")).join("\r\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv"}));
-    a.download = `pitchcut_${(res.date || job.date || "").replace(/\//g, "")}_${res.inning || job.inning || ""}.csv`;
-    a.click();
+    const name = `pitchcut_${(res.date || job.date || "").replace(/\//g, "")}_${res.inning || job.inning || ""}.csv`;
+    // アプリ版は保存ダイアログで保存。ブラウザで開いているときはダウンロード
+    api("/api/savecsv", {name, csv}).then(r => { if (r.saved) $("#saved").textContent = "CSV を保存しました"; else if (!r.cancel) download(); })
+      .catch(download);
+    function download() {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv"}));
+      a.download = name; a.click();
+    }
   };
   keyHandler = e => {
     if (e.ctrlKey || e.metaKey) return;   // Ctrl / ⌘ 付きはブラウザの操作に任せる

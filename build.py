@@ -55,8 +55,10 @@ def main():
     get_ffmpeg()
     sep = ";"
     subprocess.check_call([
-        sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", "pitchcut", "--console",
+        sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", "pitchcut", "--windowed",
+        "--icon", os.path.join("assets", "pitchcut.ico"),
         "--add-data", f"app{sep}app", "--add-data", f"models{sep}models",
+        "--collect-all", "webview",
         "--collect-all", "rtmlib", "--collect-binaries", "onnxruntime",
         "--hidden-import", "pitchcut",
         "pitchcut_app.py"], cwd=HERE)
