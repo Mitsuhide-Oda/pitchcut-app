@@ -6,6 +6,7 @@
 <title>PITCHCUT</title>
 <style>
 @font-face{font-family:"Roboto Condensed";src:url(/fonts/RobotoCondensed.ttf) format("truetype");font-weight:100 900}
+@font-face{font-family:"Noto Sans JP";src:url(/fonts/NotoSansJP-VF.ttf) format("truetype");font-weight:100 900}
 @font-face{font-family:"Fira Mono";src:url(/fonts/FiraMono-Regular.ttf) format("truetype");font-weight:400}
 @font-face{font-family:"Fira Mono";src:url(/fonts/FiraMono-Bold.ttf) format("truetype");font-weight:700}
 :root{
@@ -428,6 +429,69 @@ main:has(.pp){max-width:none;background:#f4f5f4;min-height:calc(100vh - 53px)}
 .helpdoc .toc{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin-bottom:12px}
 .helpdoc .toc a{color:var(--acc)}
 @media (max-width:1000px){.new,.review{grid-template-columns:1fr}header{flex-wrap:wrap}.board{margin:0}}
+
+/* ==== キャンバス(決定案)に合わせる ==== */
+:root{--ink:#1d1f1e;--sub:#5d625f;--line:#e3e5e4;--soft:#f4f5f4;--acc2:#7fd3a7;--bd:#cfd3d1;--h:34px}
+.btn,.inp,.chip,.seg{border-color:var(--bd)}
+.seg button+button{border-left-color:var(--bd)}
+.btn{font-size:13px}
+.btn:hover,.chip:hover{border-color:#9aa09d}
+.btn.small{height:32px;min-width:32px;padding:0 12px;font-size:12px}
+.btn.acc{border-color:var(--acc);color:var(--acc);font-weight:500}
+.inp{height:36px;font-size:13px}
+.chip.on,.seg button.on,.item.sel{background:var(--acc);border-color:var(--acc);color:#fff}
+header{min-height:52px;padding:0 20px;gap:28px}
+header h1{font:700 18px var(--jp);letter-spacing:.06em}
+nav a{padding:8px 12px;font-size:14px;border-bottom:2px solid transparent}
+nav a.on{background:none;font-weight:500;border-bottom-color:var(--acc)}
+.hq.on{background:var(--acc);border-color:var(--acc);color:#fff}
+/* 確認画面の上のバー: 試合名・一致のバッジ・ボタン */
+.runh{display:flex;align-items:center;gap:14px;height:100%}
+.runh .rg{font-size:13px;color:var(--sub);white-space:nowrap}
+.runh .acts{display:flex;gap:8px}
+.badge.mt{padding:3px 8px;font-size:13px;font-weight:500;color:var(--sub);border-color:var(--bd);white-space:nowrap}
+.badge.mt b{font-family:var(--num);font-weight:400}
+.badge.mt.ok{color:var(--acc);border-color:var(--acc)}
+/* コース: ゾーンの中は白、外の1周は薄い灰色。線は 1px だけ */
+.zone,.bigzone{background:var(--bd);border-color:var(--bd)}
+.bigzone{grid-template-columns:repeat(5,46px);grid-template-rows:repeat(5,46px)}
+.zone i,.bigzone i{background:#f4f5f4}
+.zone i.s,.bigzone i.s{background:#fff}
+.zone i:hover,.bigzone i:hover{background:#e3e5e4}
+.zone i.sr,.bigzone i.sr{background:#e7f1ec}
+.zone i.on,.bigzone i.on{background:var(--acc)}
+.bigzone i{font-size:12px;color:#5d625f}
+.bigzone i.on{color:#fff}
+.zone::after,.bigzone::after{content:none}
+/* 動画 */
+.vbadge span{font-family:var(--num)}
+.vb.vtxt{height:30px;border:1px solid #ffffff80;font:400 12px var(--num)}
+.tl #tlmarks i{width:6px;height:6px;margin-left:-3px}
+.strip{padding:14px 16px 18px}
+.card .bsub b{font:400 13px var(--num);color:inherit}
+.rec{display:flex;align-items:center;gap:8px;min-height:32px;flex-wrap:wrap}
+/* 投手 */
+.team td:not(:first-child){font-family:var(--num)}
+.team th{font-size:13px;font-weight:700;color:var(--ink)}
+.pp>section.rank{gap:2px}
+.clip{width:min(760px,calc(100% - 48px))}
+.ttl{font-size:19px;font-weight:500;margin:0}
+/* スプレッドシート連携のダイアログ(クリップ画面と同じ作り) */
+.sdlg{padding:0;border:0;width:min(520px,calc(100% - 40px));box-shadow:0 12px 40px #0000004d}
+.sdlg::backdrop{background:#1418168c}
+.sdlg .ch{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.sdlg .ch b{font-size:16px;font-weight:500}
+.sdlg .ch .x{margin-left:auto;width:32px;min-width:32px;padding:0}
+.sdlg .bd{padding:4px 16px 16px}
+.sdlg label{font-size:12px}
+.sdlg .msg.ng{color:var(--ink);font-weight:700}
+/* ヘルプ */
+.helpdoc h2{font-size:19px;font-weight:500}
+.helpdoc h3{font-size:13px;font-weight:700;border-bottom:1px solid var(--ink);padding-bottom:2px}
+.recpos{display:inline-flex;align-items:center;border:1px solid var(--bd);font-size:13px;color:var(--sub);white-space:nowrap}
+.recpos button{width:32px;height:32px;border:0;background:#fff;cursor:pointer;color:var(--sub);font-size:16px;padding:0}
+.recpos button:disabled{opacity:.35;cursor:default}
+.recpos span{min-width:64px;text-align:center}
 </style>
 </head>
 <body>
@@ -676,14 +740,14 @@ const sheetsReady = () => !!(SHEETS && SHEETS.url && SHEETS.token && SHEETS.shee
 function sheetsDialog(after) {
   const c = SHEETS || {};
   const d = document.createElement("dialog"); d.className = "sdlg";
-  d.innerHTML = `<h3>スプレッドシート連携 ${help("スプレッドシートに付けた受け口(Apps Script)へ、1球ごとの行を送ります。受け口の作り方はヘルプの「スプレッドシート連携」にあります。同じ球をもう一度送ると、前に書いた行を上書きします。")}</h3>
-    <label for="s-url">ウェブアプリの URL</label><input id="s-url" value="${esc(c.url || "")}" placeholder="https://script.google.com/macros/s/…/exec" spellcheck="false">
-    <label for="s-tok">合言葉</label><input id="s-tok" value="${esc(c.token || "")}" spellcheck="false">
-    <label for="s-sheet">書き込むシート</label><select id="s-sheet">${c.sheet ? `<option>${esc(c.sheet)}</option>` : `<option value="">(つないでから選ぶ)</option>`}</select>
+  d.innerHTML = `<div class="ch"><b>スプレッドシート連携</b>${help("スプレッドシートに付けた受け口(Apps Script)へ、1球ごとの行を送ります。受け口の作り方はヘルプの「スプレッドシート連携」にあります。同じ球をもう一度送ると、前に書いた行を上書きします。")}<button class="btn x" id="s-x" aria-label="閉じる" title="閉じる">×</button></div><div class="bd">
+    <label for="s-url">ウェブアプリの URL</label><input id="s-url" class="inp" value="${esc(c.url || "")}" placeholder="https://script.google.com/macros/s/…/exec" spellcheck="false">
+    <label for="s-tok">合言葉</label><input id="s-tok" class="inp" value="${esc(c.token || "")}" spellcheck="false">
+    <label for="s-sheet">書き込むシート</label><select id="s-sheet" class="inp">${c.sheet ? `<option>${esc(c.sheet)}</option>` : `<option value="">(つないでから選ぶ)</option>`}</select>
     <p class="msg muted" id="s-msg">${c.sheet ? "設定済み" : ""}</p>
-    <div class="acts"><button class="btn" id="s-code" style="margin-right:auto" title="スプレッドシートの「拡張機能」→「Apps Script」に貼る受け口のコードをコピーします">受け口のコードをコピー</button><button class="btn" id="s-close">閉じる</button><button class="btn primary" id="s-go">つないで保存</button></div>`;
+    <div class="acts"><button class="btn" id="s-code" style="margin-right:auto" title="スプレッドシートの「拡張機能」→「Apps Script」に貼る受け口のコードをコピーします">受け口のコードをコピー</button><button class="btn" id="s-close">閉じる</button><button class="btn primary" id="s-go">つないで保存</button></div></div>`;
   document.body.appendChild(d); trEl(d); d.showModal();
-  const msg = (t, ng) => { const m = d.querySelector("#s-msg"); m.textContent = t; m.style.color = ng ? "var(--ng, #b3261e)" : ""; };
+  const msg = (t, ng) => { const m = d.querySelector("#s-msg"); m.textContent = t; m.classList.toggle("ng", !!ng); };
   const save = async body => {
     msg("つないでいます…");
     try {
@@ -696,7 +760,7 @@ function sheetsDialog(after) {
   };
   d.querySelector("#s-go").onclick = () => save({url: d.querySelector("#s-url").value, token: d.querySelector("#s-tok").value, sheet: d.querySelector("#s-sheet").value});
   d.querySelector("#s-sheet").onchange = e => e.target.value && save({sheet: e.target.value});
-  d.querySelector("#s-close").onclick = () => d.close();
+  d.querySelector("#s-close").onclick = d.querySelector("#s-x").onclick = () => d.close();
   d.querySelector("#s-code").onclick = async () => {
     try { const r = await api("/api/sheets/script"); await copyText(r.code); msg("コピーしました。Apps Script に貼って保存し、setup を実行してください"); }
     catch (e) { msg("コピーできませんでした: " + e.message, true); }
@@ -713,7 +777,7 @@ async function sheetsSend(body, done) {
 
 async function viewRuns() {
   clearTimeout(timer);
-  $("#main").innerHTML = `<div class="panel"><h2 style="display:flex;align-items:center;gap:12px">結果一覧<button class="btn small" id="sheets" style="margin-left:auto">スプレッドシート連携</button></h2><div id="tbl" class="muted">読み込み中…</div></div>`;
+  $("#main").innerHTML = `<div class="panel"><h2 style="display:flex;align-items:center;gap:12px">結果一覧<button class="btn" id="sheets" style="margin-left:auto">スプレッドシート連携</button></h2><div id="tbl" class="muted">読み込み中…</div></div>`;
   $("#sheets").onclick = async () => { await sheetsCfg(); sheetsDialog(); };
   const g = routeGen;
   let runs;
@@ -1030,12 +1094,10 @@ function viewReview(id, st) {
   const alive = () => P.filter(p => !p.del);
 
   const opp = ((res.videos || [])[0]?.video || "").match(/\d_([^_\d][^_]*)_/)?.[1] || "";
-  $("#hdr-run").innerHTML = `<div class="board">
-      <div class="game"><span>${esc(res.date || job.date || "")}</span><b>${opp ? "vs " + esc(opp) + "　" : ""}${esc(res.inning || job.inning || "")}</b></div>
-      <div class="cell"><span>検出</span><b id="n-det"></b></div>
-      <div class="cell"><span>記録</span><b>${res.n_rec ?? "–"}</b></div>
-      <div class="state" id="badge"></div>
-      <div class="acts"><button class="btn" id="sendsheet" title="このイニングを、スプレッドシート連携で設定したシートに送ります">シートへ送る</button><button class="btn" id="csv">CSV 書き出し</button></div>
+  $("#hdr-run").innerHTML = `<div class="runh">
+      <span class="rg">${esc(res.date || job.date || "")}${opp ? " vs " + esc(opp) : ""} ${esc(res.inning || job.inning || "")}</span>
+      <span id="badge"></span>
+      <div class="acts"><button class="btn" id="sendsheet" title="このイニングを、スプレッドシート連携で設定したシートに送ります">シートへ送る</button><button class="btn" id="csv">CSV</button></div>
     </div>`;
   $("#main").innerHTML = `<div class="review">
     <div>
@@ -1057,8 +1119,8 @@ function viewReview(id, st) {
             <span class="vtm"><span id="now">0:00.0</span> / <span id="dur">–</span></span>
             <span class="vsp"></span>
             <button class="vb" id="add" title="今の位置に投球を追加 (A)">${ICON.add}</button>
-            <span class="vrate"><button class="vb vtxt" id="ratebtn" title="再生速度 (< >)">等速</button>
-              <div class="rmenu" id="rate" hidden>${RATES.slice().reverse().map(r => `<button data-r="${r}">${r === 1 ? "等速" : "×" + r}</button>`).join("")}</div></span>
+            <span class="vrate"><button class="vb vtxt" id="ratebtn" title="再生速度 (< >)">1×</button>
+              <div class="rmenu" id="rate" hidden>${RATES.slice().reverse().map(r => `<button data-r="${r}">${r}×</button>`).join("")}</div></span>
             <button class="vb ${TRAIL ? "on" : ""}" id="trailbtn" title="投球の軌跡 (T)">${ICON.trail}</button>
             <button class="vb" id="fs" title="全画面 (F)">${ICON.fs}</button>
             ${help(KEYS)}
@@ -1258,10 +1320,8 @@ function viewReview(id, st) {
   let mode = localStorage.getItem("pitchcut.mode") || "list";
   let autoNext = localStorage.getItem("pitchcut.autonext") === "1";
   const drawSummary = () => {
-    $("#n-det").textContent = alive().length;
-    const m = res.n_rec != null && alive().length === res.n_rec;
-    const d = alive().length - (res.n_rec ?? 0);
-    $("#badge").innerHTML = res.n_rec == null ? "" : m ? `<span class="lamp on"><i></i>一致</span>` : `<span class="lamp off"><i></i>${d > 0 ? d + " 球多い" : -d + " 球少ない"}</span>`;
+    const nd = alive().length, m = res.n_rec != null && nd === res.n_rec, d = nd - (res.n_rec ?? 0);
+    $("#badge").innerHTML = `<span class="badge mt${m ? " ok" : ""}">検出 <b>${nd}</b>${res.n_rec == null ? "" : ` / 記録 <b>${res.n_rec}</b> ${m ? "一致" : d > 0 ? d + " 球多い" : -d + " 球少ない"}`}</span>`;
     $("#mode input").checked = mode === "single";
   };
   const drawStrip = () => {
@@ -1291,7 +1351,7 @@ function viewReview(id, st) {
       <div class="bhead">
         <div><div class="bname">${p.del ? "外した球" : `${noOf(i)}<span class="muted" style="font-weight:400"> / ${alive().length}</span>`}</div>
           <div class="bsub"><span>${(+p.t).toFixed(1)} 秒</span>${p.added ? `<span class="added">追加</span>` : ""}</div></div>
-        <span class="recpos"><button data-go="-1" ${i ? "" : "disabled"} title="前の球 (Alt+←)" aria-label="前の球">◀</button><button data-go="1" ${i < P.length - 1 ? "" : "disabled"} title="次の球 (Alt+→)" aria-label="次の球">▶</button></span>
+        <span class="recpos"><button data-go="-1" ${i ? "" : "disabled"} title="前の球 (Alt+←)" aria-label="前の球">‹</button><button data-go="1" ${i < P.length - 1 ? "" : "disabled"} title="次の球 (Alt+→)" aria-label="次の球">▶</button></span>
       </div>
       <div class="lab">球種 ${help("捕手から見た変化の向きに並んでいます。ボールを箱へドラッグしても選べます\n矢印キーでその向きの球種(↓→ のように同時押しで斜め。もう一度押すと隣へ)\n1〜9 キーでも選べます。点線は候補(Enter で決定)\n空いた向きの + で球種を足せます")}</div>
       ${typeGrid(p.type, thrOf(i), sugType(p))}
@@ -1398,7 +1458,7 @@ function viewReview(id, st) {
   document.onfullscreenchange = () => setTimeout(layout, 50);
   $("#replay").onclick = () => seek(cur);
   const setRate = r => { RATE = r; vid.playbackRate = r; localStorage.setItem("pitchcut.rate", r);
-    $("#ratebtn").textContent = r === 1 ? "等速" : "×" + r;
+    $("#ratebtn").textContent = r + "×";
     $("#rate").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.r === r)); };
   $("#ratebtn").onclick = () => { $("#rate").hidden = !$("#rate").hidden; };
   $("#rate").querySelectorAll("button").forEach(b => b.onclick = () => { setRate(+b.dataset.r); $("#rate").hidden = true; });
