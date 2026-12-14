@@ -119,6 +119,29 @@ def link_pitch(C, mound, home):
     return best if len(best) >= 5 else []
 
 
+# 地面に引かれた白いライン(手ぶれ補正のわずかなずれで「動く点」に見えることがある)を見つけるときの条件
+TH, MINLEN, FILL, PCT = 10, 0.1, 0.7, 98
+PCT2, MINLEN2, FILL2 = 94, 0.15, 0.9
+
+def line_mask(F, tol=4):
+    """動かない背景から、地面に引かれた白いライン(長く・まっすぐで・まわりより明るい細い線)だけを見つける"""
+    W = F.shape[2]
+    bg = np.median(F[::3], axis=0).astype(np.uint8)
+    th = cv2.morphologyEx(bg, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_RECT, (7, 7)))
+    M = np.zeros_like(bg); keep = []
+    # 1回目: はっきり白い線。2回目: 薄い線は、しきい値を下げる代わりに、より長く・より途切れないものだけ
+    for pct, minlen, fill in ((PCT, MINLEN, FILL), (PCT2, MINLEN2, FILL2)):
+        bw = (th > max(TH, np.percentile(th, pct))).astype(np.uint8)
+        segs = cv2.HoughLinesP(bw * 255, 1, np.pi / 720, threshold=40, minLineLength=int(minlen * W), maxLineGap=20)
+        near = cv2.dilate(bw, np.ones((3, 3), np.uint8))
+        if segs is None: continue
+        for x1, y1, x2, y2 in segs.reshape(-1, 4):
+            n = int(np.hypot(x2 - x1, y2 - y1)); xs = np.linspace(x1, x2, n).astype(int); ys = np.linspace(y1, y2, n).astype(int)
+            if np.mean(near[ys, xs]) < fill: continue   # 長さの大半が途切れず白い線だけ(地面の模様や木はまばら)
+            keep.append((x1, y1, x2, y2)); cv2.line(M, (int(x1), int(y1)), (int(x2), int(y2)), 255, 2 * tol + 1)
+    return M
+
+
 def quiet(C, shape, cell=10, hits=4):
     """同じ場所で何コマも出る点(木の葉・窓・フェンスのちらつき)を捨てる。ボールは同じ場所を1回しか通らない。
     続くコマ(ボールがゆっくり進むときは同じマスに2〜3コマいる)は1回と数える"""
@@ -146,7 +169,7 @@ def real_pitch(tr, L):
     fit = np.polyval(np.polyfit(k, y, 2), [k[0], k[-1]])
     return (fit[1] - fit[0]) / L >= 0.06
 
-def link2(C, mound, home):
+def link2(C, mound, home, skip=None):
     """マウンド近くから始まり、ホームへ向かってほぼ同じ速さで進む点列。次のコマの位置を予測して、その近くの点だけを取る"""
     v = home - mound; L = np.linalg.norm(v)
     if L < 50: return []
@@ -166,7 +189,7 @@ def link2(C, mound, home):
                 for p1 in A[k + dk][ok]:
                     vel = (p1 - p0) / dk
                     tr = [(k, *p0), (k + dk, *p1)]
-                    kk, gap = k + dk, 0
+                    kk, gap, hidden = k + dk, 0, 0
                     while kk + 1 < len(A) and gap <= 2:
                         kk += 1
                         pred = np.array(tr[-1][1:]) + vel * (kk - tr[-1][0])
@@ -178,6 +201,8 @@ def link2(C, mound, home):
                                 p = A[kk][j]
                                 vel = 0.5 * vel + 0.5 * (p - np.array(tr[-1][1:])) / (kk - tr[-1][0])
                                 tr.append((kk, *p)); gap = 0; continue
+                        P = np.clip(pred.astype(int), 0, [skip.shape[1] - 1, skip.shape[0] - 1]) if skip is not None else None
+                        if P is not None and skip[P[1], P[0]] and hidden < 4: hidden += 1; continue   # ラインに重なって見えないコマは数えない
                         gap += 1
                     e = np.array(tr[-1][1:]) - mound   # 本物の投球は打者の近くまで来る。途中で消える線や、打者の上下へそれる線は別のもの
                     s0 = np.array(tr[0][1:]) - mound   # 途中からしか追えていない線は、遠近のせいで球速がずれる
@@ -222,7 +247,9 @@ def track_pitches(video, times, rotate, mounds, log=None):
             k0 = int(round(pre * fps))
             home = home_of(F, m, k0)
             C = [[]] + [cands(F, k) for k in range(1, len(F) - 1)] + [[]]
-            data.append((t, F.shape, home, C, mi, m))
+            LM = line_mask(F) > 0   # ラインの上の点は捨てる(ボールがラインに重なるコマは、つなぐときに飛ばす)
+            C = [[(x, y) for x, y in c if not LM[min(int(y), LM.shape[0] - 1), min(int(x), LM.shape[1] - 1)]] for c in C]
+            data.append((t, F.shape, home, C, mi, m, LM))
         except Exception as e:
             if log: log(f"    軌跡: {e}")
             data.append(None)
@@ -233,10 +260,10 @@ def track_pitches(video, times, rotate, mounds, log=None):
     out = []
     for d in data:
         if not d: out.append(None); continue
-        t, shape, home, C, mi, m = d
+        t, shape, home, C, mi, m, LM = d
         H, W = shape[1], shape[2]
         if np.linalg.norm(home - hmed[mi]) > 0.15 * W: home = hmed[mi]
-        tr = link2(quiet(C, (H, W)), m, home)   # 背景のちらつきを捨ててから、等速の予測でつなぐ
+        tr = link2(quiet(C, (H, W)), m, home, LM)   # 背景のちらつきを捨ててから、等速の予測でつなぐ
         if not tr: out.append(None); continue
         t0 = max(t - pre, 0)
         pts = [[round(t0 + k / fps, 3), round(x / W, 4), round(y / H, 4)] for k, x, y in tr]
