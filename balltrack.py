@@ -58,9 +58,10 @@ def cands(F, k, thr=12):
     out = []
     for i in range(1, n):
         x, y, w, h, area = st[i]
-        if area > 40 or w > 10 or h > 10: continue
+        f = SC / 0.75   # 大きさの上限は、処理する解像度に合わせる(0.75 のときの値が基準)
+        if area > 40 * f * f or w > 10 * f or h > 10 * f: continue
         j = lb[y, x]
-        if j and (sb[j][2] > 24 or sb[j][3] > 24): continue
+        if j and (sb[j][2] > 24 * f or sb[j][3] > 24 * f): continue
         out.append((float(cen[i][0]), float(cen[i][1])))
     return out
 
@@ -89,7 +90,7 @@ def smooth_ok(pts):
     if span <= 0: return False
     res = max(np.sqrt(np.mean((np.polyval(np.polyfit(t, a, 2), t) - a) ** 2)) for a in (x, y)) / span
     d = np.hypot(np.diff(x), np.diff(y)) / np.maximum(np.diff(t), 1e-6)
-    return res <= 0.012 and np.std(d) / np.mean(d) <= 0.4
+    return res <= SMOOTH_RES and np.std(d) / np.mean(d) <= 0.4
 
 
 def link_pitch(C, mound, home):
@@ -142,10 +143,11 @@ def line_mask(F, tol=4):
     return M
 
 
-def quiet(C, shape, cell=10, hits=4):
+def quiet(C, shape, cell=None, hits=4):
     """同じ場所で何コマも出る点(木の葉・窓・フェンスのちらつき)を捨てる。ボールは同じ場所を1回しか通らない。
     続くコマ(ボールがゆっくり進むときは同じマスに2〜3コマいる)は1回と数える"""
     H, W = shape
+    cell = cell or max(10, round(10 * SC / 0.75))
     last = {}; cnt = {}
     for k, c in enumerate(C):
         for key in set((int(y) // cell, int(x) // cell) for x, y in c):
@@ -155,6 +157,9 @@ def quiet(C, shape, cell=10, hits=4):
 
 # 本物の投球と見なす条件: 放物線からのずれ(線の長さ比)、1コマごとの進みのがたつき、最少の点数、追い始めの位置(マウンド→打者の何割までか)
 RES_MAX, JERK_MAX, MIN_PTS, START_MAX = 0.005, 0.08, 8, 0.3
+DROP_MIN = 0.06   # 画面の下へ落ちる量(線の長さ比)。None なら見ない
+UP_MAX = 0.09     # 追い始めの点が、マウンド→打者の線より上にあってよい量(線の長さ比)
+DENS_MIN, SMOOTH_RES = 0.7, 0.012   # 線の点が見つかったコマの割合の下限、smooth_ok の放物線からのずれの上限
 
 def real_pitch(tr, L, skip=None):
     """本物の投球らしいか。(1) ほとんどのコマで見つかっている(ちらつきを拾った線は飛び飛び)
@@ -166,14 +171,15 @@ def real_pitch(tr, L, skip=None):
         px, py = np.interp(miss, k, x).astype(int), np.interp(miss, k, y).astype(int)
         ok = (px >= 0) & (py >= 0) & (px < skip.shape[1]) & (py < skip.shape[0])
         span_k -= int(np.sum(skip[py[ok], px[ok]] > 0))
-    if len(tr) / span_k < 0.7: return False
+    if len(tr) / span_k < DENS_MIN: return False
     # (3) 放物線にきっちり乗り、1コマごとの進みがなめらかに変わる(ちらつきの線はがたつく)
     span = np.hypot(x[-1] - x[0], y[-1] - y[0])
     res = max(np.sqrt(np.mean((np.polyval(np.polyfit(k, a, 2), k) - a) ** 2)) for a in (x, y)) / span
     d = np.hypot(np.diff(x), np.diff(y)) / np.diff(k)
     if res > RES_MAX or np.std(np.diff(d)) / np.mean(d) > JERK_MAX: return False
+    if DROP_MIN is None: return True
     fit = np.polyval(np.polyfit(k, y, 2), [k[0], k[-1]])
-    return (fit[1] - fit[0]) / L >= 0.06
+    return (fit[1] - fit[0]) / L >= DROP_MIN
 
 def link2(C, mound, home, skip=None):
     """マウンド近くから始まり、ホームへ向かってほぼ同じ速さで進む点列。次のコマの位置を予測して、その近くの点だけを取る"""
@@ -181,12 +187,14 @@ def link2(C, mound, home, skip=None):
     if L < 50: return []
     f = v / L
     side = lambda q: abs(q[0] * f[1] - q[1] * f[0])
+    n = np.array([f[1], -f[0]]); n = n if n[1] < 0 else -n   # 線に直角で、画面の上を向く向き
     A = [np.array(c, float).reshape(-1, 2) for c in C]
     best = []
     for k in range(len(A) - 3):
         for p0 in A[k]:
             q0 = p0 - mound
-            if not (-20 < q0 @ f < 0.5 * L) or side(q0) > 0.09 * L: continue
+            # マウンドは投手の足もと。ボールは手から出るので、遠くから撮って投手が小さいほど線より上から始まる
+            if not (-20 < q0 @ f < 0.5 * L) or not (-0.09 * L <= q0 @ n <= UP_MAX * L): continue
             for dk in (1, 2):
                 if k + dk >= len(A) or not len(A[k + dk]): continue
                 d = A[k + dk] - p0
