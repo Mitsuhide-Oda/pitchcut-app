@@ -299,7 +299,8 @@ def list_runs():
         j, r = st["job"], st["result"] or {}
         out.append({"id": jid, "status": st["status"], "date": j.get("date", ""), "inning": j.get("inning", ""),
                     "files": [os.path.basename(x) for x in j.get("paths", [])], "summary": r.get("summary", ""),
-                    "match": r.get("match"), "reviewed": bool(st["review"]), "auto": bool(j.get("auto"))})
+                    "match": r.get("match"), "reviewed": bool(st["review"]), "auto": bool(j.get("auto")),
+                    "pitcher": j.get("pitcher") or ""})
     return out
 
 

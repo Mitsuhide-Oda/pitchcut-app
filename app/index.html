@@ -386,9 +386,12 @@ async function viewNew() {
   });
 }
 
+let PITNAMES = [];   // これまでに入れた投手の名前(入力の候補)
+api("/api/runs").then(rs => { PITNAMES = [...new Set(rs.map(r => r.pitcher).filter(Boolean))]; }).catch(() => {});
+
 function showForm(folder, item) {
   const st = {date: folder.date, no: item.inning_no, half: PREF.half || "", throws: PREF.throws || "右", expected: "",
-              device: "auto", rotate: "auto"};
+              pitcher: PREF.pitcher || "", device: "auto", rotate: "auto"};
   const F = $("#form");
   const render = () => {
     const inning = st.no && st.half ? `${st.no}回${st.half}` : "";
@@ -400,8 +403,10 @@ function showForm(folder, item) {
         <input class="inp" id="f-no" type="number" min="1" max="15" value="${st.no ?? ""}" style="width:70px"> 回
         <span class="seg" style="margin-left:8px">${["表", "裏"].map(h => `<button data-h="${h}" class="${st.half === h ? "on" : ""}">${h}</button>`).join("")}</span>
       </div>
-      <label>投手${help("球種の向きを左右反転します")}</label><div>
-        <span class="seg">${["右", "左"].map(h => `<button data-t="${h}" class="${st.throws === h ? "on" : ""}">${h}投</button>`).join("")}</span>
+      <label>投手${help("名前を入れると、結果を投手ごとに分け、球種とコースの候補もその投手の入力から学びます。\n右投/左投で球種の向きを左右反転します")}</label><div>
+        <input class="inp" id="f-pit" list="pit-names" value="${esc(st.pitcher)}" placeholder="名前(空でもよい)" style="width:180px">
+        <datalist id="pit-names">${PITNAMES.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
+        <span class="seg" style="margin-left:8px">${["右", "左"].map(h => `<button data-t="${h}" class="${st.throws === h ? "on" : ""}">${h}投</button>`).join("")}</span>
       </div>
       <label>記録の球数${help("分かれば入れると、検出数と比べて一致・不一致を出します。空欄なら検出だけ")}</label><div>
         <input class="inp" id="f-exp" type="number" min="1" value="${esc(st.expected)}" style="width:80px"> 球
@@ -420,14 +425,15 @@ function showForm(folder, item) {
     $("#f-date").onchange = e => { st.date = e.target.value.trim(); render(); };
     $("#f-no").onchange = e => { st.no = +e.target.value || null; render(); };
     $("#f-exp").oninput = e => st.expected = e.target.value;
+    $("#f-pit").oninput = e => st.pitcher = e.target.value.trim();
     $("#f-dev").onchange = e => st.device = e.target.value;
     $("#f-rot").onchange = e => st.rotate = e.target.value;
     $("#go").onclick = async () => {
-      localStorage.setItem("pitchcut.pref", JSON.stringify({half: st.half, throws: st.throws}));
+      localStorage.setItem("pitchcut.pref", JSON.stringify({half: st.half, throws: st.throws, pitcher: st.pitcher}));
       $("#go").disabled = true;
       try {
         const r = await api("/api/run", {paths: item.paths, date: st.date, inning: `${st.no}回${st.half}`,
-          source: String(st.expected).trim() ? "count" : "none", expected: st.expected, throws: st.throws,
+          source: String(st.expected).trim() ? "count" : "none", expected: st.expected, throws: st.throws, pitcher: st.pitcher,
           device: st.device, rotate: st.rotate});
         location.hash = "#run/" + r.id;
       } catch (e) { alert(e.message); $("#go").disabled = false; }
@@ -445,9 +451,9 @@ async function viewRuns() {
   try { runs = await api("/api/runs"); } catch (e) { if (g === routeGen) $("#tbl").textContent = e.message; return; }
   if (g !== routeGen) return;
   if (!runs.length) { $("#tbl").innerHTML = `<div class="empty">まだ結果がありません</div>`; return; }
-  $("#tbl").innerHTML = `<table><tr><th>日付</th><th>イニング</th><th>動画</th><th>結果</th><th></th><th>確認</th><th></th></tr>` +
+  $("#tbl").innerHTML = `<table><tr><th>日付</th><th>イニング</th><th>投手</th><th>動画</th><th>結果</th><th></th><th>確認</th><th></th></tr>` +
     runs.map((r, i) => `<tr class="click" data-id="${esc(r.id)}"><td>${esc(r.date)}${r.date && (i === 0 || runs[i - 1].date !== r.date) ?
-      ` <a class="btn small" data-game="${esc(r.date)}" href="#game/${encodeURIComponent(r.date)}" title="この試合の投球動作と球速を、イニングごとに見る">動作</a>` : ""}</td><td>${esc(r.inning)}</td>
+      ` <a class="btn small" data-game="${esc(r.date)}" href="#game/${encodeURIComponent(r.date)}" title="この試合の投球動作と球速を、イニングごとに見る">動作</a>` : ""}</td><td>${esc(r.inning)}</td><td class="small">${esc(r.pitcher || "")}</td>
       <td class="small">${esc(r.files.join(", "))}</td><td>${esc(r.summary || "")}</td>
       <td>${r.status === "running" ? `<span class="badge">解析中</span>` : r.status === "failed" ? `<span class="badge b-ng">失敗</span>` :
         r.match ? `<span class="badge b-ok">一致</span>` : r.match === false ? `<span class="badge b-ng">要確認</span>` : ""}</td>
