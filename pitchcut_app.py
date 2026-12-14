@@ -142,14 +142,14 @@ def auto_cfg():
 
 
 def auto_params(folder, it):
-    """自動解析に渡す中身。一球速報でイニングの表裏が決まらなければ、球数の照合なしで解析する"""
+    """自動解析に渡す中身。球数の照合なしで解析する(イニングの表裏は確認画面で直せる)"""
     p = {"paths": it["paths"], "date": folder["date"], "inning": f"{it['inning_no']}回", "source": "none", "auto": True}
     return p
 
 
 def auto_tick():
     c = auto_cfg()
-    if not c.get("on") or any(j["proc"].poll() is None for j in JOBS.values()):
+    if not c.get("on") or any(j["proc"].poll() is None for j in list(JOBS.values())):
         return   # 解析中なら次の回に(1本ずつ)
     used = set()
     for jid in os.listdir(RUNS) if os.path.isdir(RUNS) else []:
@@ -158,15 +158,21 @@ def auto_tick():
     for folder in lv.get("folders", []):
         if not folder.get("date"): continue
         for it in folder["items"]:
-            if not it["inning_no"] or any(os.path.normcase(os.path.abspath(x)) in used for x in it["paths"]): continue
+            # まだ使っていない動画があるイニングだけ(「5回_2」を後から置いたら、そのイニングを全部の動画で解析し直す)
+            if not it["inning_no"] or all(os.path.normcase(os.path.abspath(x)) in used for x in it["paths"]): continue
             try:
                 st = [os.stat(x) for x in it["paths"]]
             except OSError:
                 continue
-            sizes = [x.st_size for x in st]
-            if max(max(x.st_mtime, x.st_ctime) for x in st) < c.get("since", 0): continue
-            if [AUTO_SEEN.get(x) for x in it["paths"]] != sizes:   # 大きさが変わらなくなるまで待つ(コピー中)
+            sizes = [(x.st_size, x.st_mtime) for x in st]
+            new = [x for x, y in zip(st, it["paths"]) if os.path.normcase(os.path.abspath(y)) not in used]
+            if max(max(x.st_mtime, x.st_ctime) for x in new) < c.get("since", 0): continue
+            if [AUTO_SEEN.get(x) for x in it["paths"]] != sizes:   # 大きさと更新時刻が変わらなくなるまで待つ(コピー中)
                 AUTO_SEEN.update(zip(it["paths"], sizes)); continue
+            try:   # コピー中のファイルは書き込みで開けない
+                for x in it["paths"]: open(x, "ab").close()
+            except OSError:
+                continue
             start_job(auto_params(folder, it))
             return
 
@@ -253,8 +259,9 @@ def game_mech(date):
     # 同じイニングを何度か解析したときは、確認済みのもの → 新しいもの を1つだけ使う
     runs = [r for r in list_runs() if r["date"] == date and r["status"] == "done"]
     for r in sorted(runs, key=lambda r: (not r["reviewed"], -(r.get("created") or 0))):
-        if r["inning"] in seen: continue
-        seen[r["inning"]] = r
+        ik = (re.match(r"\d+", r["inning"] or "") or [r["inning"]])[0]   # 「5回」と「5回表」は同じイニング
+        if ik in seen: continue
+        seen[ik] = r
     for r in seen.values():
         st = job_state(r["id"])
         res, rv = st["result"] or {}, st["review"] or {}
@@ -357,7 +364,9 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/run":
                 return self.send_json({"id": start_job(self.body())})
             if u.path == "/api/auto":
-                c = auto_cfg(); c["on"] = bool(self.body().get("on")); write_json(AUTO_PATH, c)
+                c = auto_cfg(); on = bool(self.body().get("on"))
+                if on and not c.get("on"): c["since"] = time.time()   # 入れ直したら、その時から後に置いた動画だけ
+                c["on"] = on; write_json(AUTO_PATH, c)
                 return self.send_json(c)
             if u.path == "/api/pickfolder":
                 d = pick_folder()
@@ -487,7 +496,16 @@ def main():
         CFG["videos"] = os.path.abspath(a.videos)
         save_config()
     use_bundled_ffmpeg()
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)
+    class Srv(ThreadingHTTPServer):
+        allow_reuse_address = False   # Windows では True だと2つ目の起動も同じポートを開けてしまう
+    try:
+        srv = Srv(("127.0.0.1", a.port), H)
+    except OSError:
+        url = f"http://127.0.0.1:{a.port}/"
+        print("pitchcut はもう起動しています。その画面を開きます。", flush=True)
+        if a.browser or a.no_browser or not open_window(url):
+            if not a.no_browser: webbrowser.open(url)
+        return
     threading.Thread(target=auto_loop, daemon=True).start()
     url = f"http://127.0.0.1:{a.port}/"
     print(f"pitchcut: {url}  (動画フォルダ: {CFG['videos']})", flush=True)

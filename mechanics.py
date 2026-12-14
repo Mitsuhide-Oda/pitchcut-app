@@ -65,7 +65,7 @@ def measure(video, rotate, mound, release, home_x, body, size=None, exact=True, 
     d = 1.0 if home_x >= mx else -1.0                     # ホームの向き(画面の右なら +1)
     bw, bh = int(10 * torso), int(9 * torso)
     x0 = int(np.clip(mx - bw / 2 + d * 1.5 * torso, 0, W - bw)); y0 = int(np.clip(my - 7 * torso, 0, H - bh))
-    t0 = release - (1.6 if exact else 2.1)
+    t0 = max(0.0, release - (1.6 if exact else 2.1))   # 動画の冒頭近くの球でも、コマの時刻がずれないように
     frames = read_crop(video, t0, 2.0 if exact else 3.0, rotate, (x0, y0, bw, bh), size)
     if len(frames) < 20: return None
     ts = t0 + np.arange(len(frames)) / fps
@@ -167,7 +167,7 @@ def measure_pitch(video, info, p, body, size, W, arm_hint=None):
     ms = balltrack.mounds_of(info)
     if not ms: return None
     t = tr.get("release") or p["t"]
-    m = min(ms, key=lambda d: 0 if (d.get("segment") or (0, 1e9))[0] - 1 <= t <= (d.get("segment") or (0, 1e9))[1] + 1 else 1)
+    m = balltrack.mound_at(ms, t)
     hx = (tr.get("home") or [None])[0]
     hx = hx * W if hx is not None else (W * 0.87 if m["x"] < W / 2 else W * 0.13)
     return measure(video, info.get("rotate"), m, t, hx, body, size, exact=bool(tr.get("release")), arm_hint=arm_hint)
