@@ -15,8 +15,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 FROZEN = getattr(sys, "frozen", False)
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))     # app/ と models/ のある場所
 EXE_DIR = os.path.dirname(sys.executable) if FROZEN else HERE                  # 同梱の ffmpeg を探す場所
-DATA = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~/.local/share"), "pitchcut")
-RUNS = os.path.join(DATA, "runs")
+from datadir import DATA, RUNS
 CONFIG = os.path.join(DATA, "config.json")
 VIDEO_EXT = (".mov", ".mp4", ".m4v", ".avi", ".mkv")
 ZEN = str.maketrans("０１２３４５６７８９", "0123456789")
@@ -387,6 +386,9 @@ class H(BaseHTTPRequestHandler):
                 return self.send_file(os.path.join(HERE, "app", "fonts", u.path.rsplit("/", 1)[1]), "font/ttf")
             if u.path == "/api/videos":
                 return self.send_json(list_videos())
+            if u.path == "/api/sheets":
+                import sheets
+                return self.send_json(sheets.load())
             if u.path == "/api/runs":
                 return self.send_json(list_runs())
             if u.path == "/api/auto":
@@ -429,6 +431,20 @@ class H(BaseHTTPRequestHandler):
         try:
             if u.path == "/api/run":
                 return self.send_json({"id": start_job(self.body())})
+            if u.path == "/api/sheets/config":   # スプレッドシート連携の設定(つながるか試してから保存)
+                import sheets
+                p = self.body(); cfg = {**sheets.load(), **{k: (p.get(k) or "").strip() for k in ("url", "token", "sheet") if k in p}}
+                res = sheets.ping(cfg.get("url"), cfg.get("token"))
+                if cfg.get("sheet") and cfg["sheet"] not in res["sheets"]:
+                    cfg["sheet"] = ""
+                sheets.save(cfg)
+                return self.send_json({**cfg, "title": res.get("title"), "sheets": res.get("sheets", [])})
+            if u.path == "/api/sheets/send":   # {rows: [{key, values}], header}
+                import sheets
+                p = self.body()
+                if not p.get("rows"):
+                    return self.send_json({"error": "送れる球がありません"}, 400)
+                return self.send_json({**sheets.send(p["rows"], header=p.get("header")), "n": len(p["rows"])})
             if u.path == "/api/auto":
                 c = auto_cfg(); on = bool(self.body().get("on"))
                 if on and not c.get("on"): c["since"] = time.time()   # 入れ直したら、その時から後に置いた動画だけ
@@ -478,7 +494,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True})
             self.send_json({"error": "not found"}, 404)
         except Exception as e:
-            self.send_json({"error": f"{type(e).__name__}: {e}"}, 400)
+            self.send_json({"error": str(e) if isinstance(e, (RuntimeError, ValueError)) else f"{type(e).__name__}: {e}"}, 400)
 
     def send_file(self, path, ctype):
         if not os.path.isfile(path):

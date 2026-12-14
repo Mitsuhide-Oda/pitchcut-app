@@ -409,6 +409,13 @@ main:has(.pp){max-width:none;background:#f4f5f4;min-height:calc(100vh - 53px)}
 .clip .cv .vbadge span{font-family:var(--num)}
 .clip .cf{display:flex;align-items:center;gap:8px;padding:10px 16px;font-size:13px}
 /* ---- ヘルプページ ---- */
+.sdlg{border:1px solid var(--line);padding:20px 22px;width:min(520px,calc(100% - 40px));box-shadow:0 12px 40px #0000004d}
+.sdlg::backdrop{background:#0006}
+.sdlg h3{margin:0 0 14px;font-size:16px;display:flex;align-items:center;gap:8px}
+.sdlg label{display:block;font-size:13px;color:var(--sub);margin:10px 0 4px}
+.sdlg input,.sdlg select{width:100%;box-sizing:border-box}
+.sdlg .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.sdlg .msg{font-size:13px;min-height:1.4em;margin:10px 0 0}
 .helpdoc{max-width:880px;margin:0 auto;line-height:1.8}
 .helpdoc h2{font-size:20px;margin:28px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line)}
 .helpdoc h2:first-child{margin-top:0}
@@ -656,9 +663,48 @@ function showForm(folder, item) {
 }
 
 /* ---------- 結果一覧 ---------- */
+/* ---------- スプレッドシート連携 ---------- */
+let SHEETS = null;   // 設定(url, token, sheet)。結果一覧を開いたときに読む
+async function sheetsCfg() { try { SHEETS = await api("/api/sheets"); } catch (e) { SHEETS = {}; } return SHEETS; }
+const sheetsReady = () => !!(SHEETS && SHEETS.url && SHEETS.token && SHEETS.sheet);
+function sheetsDialog(after) {
+  const c = SHEETS || {};
+  const d = document.createElement("dialog"); d.className = "sdlg";
+  d.innerHTML = `<h3>スプレッドシート連携 ${help("スプレッドシートに付けた受け口(Apps Script)へ、1球ごとの行を送ります。受け口の作り方はヘルプの「スプレッドシート連携」にあります。同じ球をもう一度送ると、前に書いた行を上書きします。")}</h3>
+    <label for="s-url">ウェブアプリの URL</label><input id="s-url" value="${esc(c.url || "")}" placeholder="https://script.google.com/macros/s/…/exec" spellcheck="false">
+    <label for="s-tok">合言葉</label><input id="s-tok" value="${esc(c.token || "")}" spellcheck="false">
+    <label for="s-sheet">書き込むシート</label><select id="s-sheet">${c.sheet ? `<option>${esc(c.sheet)}</option>` : `<option value="">(つないでから選ぶ)</option>`}</select>
+    <p class="msg muted" id="s-msg">${c.sheet ? "設定済み" : ""}</p>
+    <div class="acts"><button class="btn" id="s-close">閉じる</button><button class="btn primary" id="s-go">つないで保存</button></div>`;
+  document.body.appendChild(d); trEl(d); d.showModal();
+  const msg = (t, ng) => { const m = d.querySelector("#s-msg"); m.textContent = t; m.style.color = ng ? "var(--ng, #b3261e)" : ""; };
+  const save = async body => {
+    msg("つないでいます…");
+    try {
+      const r = await api("/api/sheets/config", body);
+      SHEETS = r;
+      const sel = d.querySelector("#s-sheet");
+      sel.innerHTML = `<option value="">(選ぶ)</option>` + r.sheets.map(n => `<option${n === r.sheet ? " selected" : ""}>${esc(n)}</option>`).join("");
+      msg(r.sheet ? `「${r.title}」の「${r.sheet}」に送ります` : `「${r.title}」につながりました。書き込むシートを選んでください`);
+    } catch (e) { msg(e.message, true); }
+  };
+  d.querySelector("#s-go").onclick = () => save({url: d.querySelector("#s-url").value, token: d.querySelector("#s-tok").value, sheet: d.querySelector("#s-sheet").value});
+  d.querySelector("#s-sheet").onchange = e => e.target.value && save({sheet: e.target.value});
+  d.querySelector("#s-close").onclick = () => d.close();
+  d.addEventListener("close", () => { d.remove(); after && after(); });
+}
+async function sheetsSend(body, done) {
+  if (!sheetsReady()) { sheetsDialog(); return; }
+  try {
+    const r = await api("/api/sheets/send", body);
+    done(`「${SHEETS.sheet}」に ${r.n} 球を送りました(新しく ${r.added} 行・上書き ${r.updated} 行)`);
+  } catch (e) { alert("送れませんでした: " + e.message); }
+}
+
 async function viewRuns() {
   clearTimeout(timer);
-  $("#main").innerHTML = `<div class="panel"><h2>結果一覧</h2><div id="tbl" class="muted">読み込み中…</div></div>`;
+  $("#main").innerHTML = `<div class="panel"><h2 style="display:flex;align-items:center;gap:12px">結果一覧<button class="btn small" id="sheets" style="margin-left:auto">スプレッドシート連携</button></h2><div id="tbl" class="muted">読み込み中…</div></div>`;
+  $("#sheets").onclick = async () => { await sheetsCfg(); sheetsDialog(); };
   const g = routeGen;
   let runs;
   try { runs = await api("/api/runs"); } catch (e) { if (g === routeGen) $("#tbl").textContent = e.message; return; }
@@ -865,7 +911,7 @@ const KEYS_EN = "Alt+← →  Previous / next pitch (PageUp / PageDown too)\nArr
 const IKKYU = false;
 function viewHelp() {
   $("#main").innerHTML = `<div class="panel helpdoc">${LANG === "en" ? `
-<div class="toc"><a href="#h-flow">Workflow</a><a href="#h-review">Review screen</a><a href="#h-keys">Keys</a><a href="#h-shoot">Filming tips</a>${IKKYU ? `<a href="#h-ikkyu">Ikkyu</a>` : ""}</div>
+<div class="toc"><a href="#h-flow">Workflow</a><a href="#h-review">Review screen</a><a href="#h-keys">Keys</a><a href="#h-sheets">Google Sheets</a><a href="#h-shoot">Filming tips</a>${IKKYU ? `<a href="#h-ikkyu">Ikkyu</a>` : ""}</div>
 <h2 id="h-flow">Workflow</h2>
 <ol>
 <li><b>Add videos</b>: in the video folder, make one folder per game (e.g. <code>2025_09_12_Opponent</code>) and put one video per inning in it. Put the inning in the file name (e.g. "1回") and it is read automatically.</li>
@@ -885,13 +931,22 @@ function viewHelp() {
 ${IKKYU ? `<h3>Record offset</h3><p>If the record is offset (late start of filming, false detections), fix it with ◀ ▶ at the top right. Later pitches move with it.</p>` : ""}
 <h2 id="h-keys">Keys</h2>
 <table>${KEYS_EN.split("\n").map(l => { const m = l.match(/^(\S+(?: \S+)*?)\s{2,}(.*)$/); return m ? `<tr><td><kbd>${esc(m[1])}</kbd></td><td>${esc(m[2])}</td></tr>` : ""; }).join("")}</table>
+<h2 id="h-sheets">Send to Google Sheets</h2>
+<p>Reviewed pitches can be sent straight to a Google spreadsheet through a small receiver (Apps Script) attached to it.</p>
+<ol>
+<li>In the spreadsheet open Extensions → Apps Script, paste <code>sheets/pitchcut_receiver.gs</code> from the GitHub repository and save. If the sheet already has a script, make a new project at script.google.com instead and put the spreadsheet ID in <code>SPREADSHEET_ID</code>.</li>
+<li>Run the function "setup" and allow access. The log shows the passphrase.</li>
+<li>Deploy → New deployment → Web app, execute as Me, access Anyone. Copy the web app URL.</li>
+<li>Under Results, open Google Sheets, enter the URL and passphrase, press Connect and save, then choose the sheet.</li>
+</ol>
+<p>Each pitch is sent as 10 columns (date, pitcher, inning, number, batter, type, location, strike/ball, video file, release time), added below the last row with a date in column A. An empty sheet gets a header row first. Sending the same pitch again overwrites the row it wrote before. Nobody without the passphrase can write.</p>
 <h2 id="h-shoot">Filming tips</h2>
 <ul><li>Use a tripod in the same spot every game so speed and mechanics compare across games.</li>
 <li>Film at 60 fps for smaller speed errors (about ±7% at 30 fps).</li>
 <li>Zoom so the pitcher fills about a third of the frame for steadier mechanics numbers.</li></ul>
 ${IKKYU ? `<h2 id="h-ikkyu">Ikkyu</h2><p>When analyzing, the game's pitch-by-pitch record is fetched from Ikkyu and checked against the detected pitch count. Batter, count and result are filled in for each pitch. Relief pitchers are handled separately.</p>` : ""}
 ` : `
-<div class="toc"><a href="#h-flow">使い方の流れ</a><a href="#h-review">確認画面</a><a href="#h-keys">キー操作</a><a href="#h-shoot">撮り方のコツ</a>${IKKYU ? `<a href="#h-ikkyu">一球速報</a>` : ""}</div>
+<div class="toc"><a href="#h-flow">使い方の流れ</a><a href="#h-review">確認画面</a><a href="#h-keys">キー操作</a><a href="#h-sheets">スプレッドシート連携</a><a href="#h-shoot">撮り方のコツ</a>${IKKYU ? `<a href="#h-ikkyu">一球速報</a>` : ""}</div>
 <h2 id="h-flow">使い方の流れ</h2>
 <ol>
 <li><b>動画を置く</b>: 動画フォルダの中に、試合ごとのフォルダ(例: <code>2025_09_12_大工大</code>)を作り、イニングごとの動画を入れます。ファイル名に「1回」「1回裏」のようにイニングを入れると、自動で読み取ります。</li>
@@ -911,6 +966,15 @@ ${IKKYU ? `<h2 id="h-ikkyu">Ikkyu</h2><p>When analyzing, the game's pitch-by-pit
 ${IKKYU ? `<h3>記録とのずれ</h3><p>撮り始めが遅れた、誤検出があったなどで記録とずれたら、右上の ◀ ▶ で直します。後ろの球も一緒にずれます。</p>` : ""}
 <h2 id="h-keys">キー操作</h2>
 <table>${KEYS.split("\n").map(l => { const m = l.match(/^(\S+(?: \S+)*?)\s{2,}(.*)$/); return m ? `<tr><td><kbd>${esc(m[1])}</kbd></td><td>${esc(m[2])}</td></tr>` : ""; }).join("")}</table>
+<h2 id="h-sheets">スプレッドシート連携</h2>
+<p>確認画面で入れた球を、Google スプレッドシートに直接送れます。スプレッドシートに小さな受け口(Apps Script)を付けて使います。</p>
+<ol>
+<li>スプレッドシートの「拡張機能」→「Apps Script」を開き、<code>sheets/pitchcut_receiver.gs</code> の中身を貼って保存します(GitHub のリポジトリにあります)。すでに別のスクリプトがあるときは、script.google.com で新しいプロジェクトを作って貼り、先頭の <code>SPREADSHEET_ID</code> にスプレッドシートの ID を入れます。</li>
+<li>関数「setup」を選んで実行し、許可します。実行ログに合言葉が出ます。</li>
+<li>「デプロイ」→「新しいデプロイ」で種類を「ウェブアプリ」、実行するユーザーを「自分」、アクセスできるユーザーを「全員」にしてデプロイし、URL を控えます。</li>
+<li>結果一覧の「スプレッドシート連携」に URL と合言葉を入れて「つないで保存」を押し、書き込むシートを選びます。</li>
+</ol>
+<p>送るのは日付・投手・イニング・番号・打者・球種・コース・ストライク/ボール・動画ファイル名・リリース秒の10列で、シートの A 列に日付が入っている最後の行の下に足します。空のシートなら1行目に見出しを書きます。同じ球をもう一度送ると前に書いた行を上書きするので、直してから送り直せます。合言葉を知らない人からは書き込めません。</p>
 <h2 id="h-shoot">撮り方のコツ</h2>
 <ul><li>三脚で固定し、毎試合同じ場所から撮ると、試合をまたいで球速や動作を比べられます。</li>
 <li>60fps で撮ると、球速の誤差が小さくなります(30fps で ±7% ほど)。</li>
@@ -961,7 +1025,7 @@ function viewReview(id, st) {
       <div class="cell"><span>検出</span><b id="n-det"></b></div>
       <div class="cell"><span>記録</span><b>${res.n_rec ?? "–"}</b></div>
       <div class="state" id="badge"></div>
-      <div class="acts"><button class="btn" id="csv">CSV 書き出し</button></div>
+      <div class="acts"><button class="btn" id="sendsheet" title="このイニングを、スプレッドシート連携で設定したシートに送ります">シートへ送る</button><button class="btn" id="csv">CSV 書き出し</button></div>
     </div>`;
   $("#main").innerHTML = `<div class="review">
     <div>
@@ -1338,6 +1402,17 @@ function viewReview(id, st) {
   $("#fback").onclick = () => step(-1);
   $("#ffwd").onclick = () => step(1);
   $("#add").onclick = addHere;
+  // スプレッドシートへ送る(列は CSV と同じ中身に、日付・投手・イニングを足したもの)
+  const SHEET_HEAD = ["日付", "投手", "イニング", "番号", "打者", "球種", "コース", "ストライク/ボール", "動画ファイル名", "リリース秒"];
+  $("#sendsheet").onclick = async () => {
+    if (!SHEETS) await sheetsCfg();
+    let n = 0; const rows = [];
+    P.forEach((p, i) => { if (p.del) return; const b = batOf(i), co = courseOf(p.cell, b);
+      rows.push({key: `${id}#${p.name}|${Number(p.t).toFixed(2)}`,
+                 values: [res.date || job.date || "", job.pitcher || res.pitcher || "", res.inning || job.inning || "", ++n, b + "打", p.type || "", co.label, co.ball, p.name, p.t]}); });
+    if (!rows.length) return;
+    sheetsSend({rows, header: SHEET_HEAD}, t => { $("#saved").textContent = t; });
+  };
   $("#csv").onclick = () => {
     const rows = [["番号", "動画ファイル名", "開始秒", "リリース秒", "打者", "球種", "コース", "ストライク/ボール", "追加"]];
     let n = 0;
