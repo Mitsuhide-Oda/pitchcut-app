@@ -389,6 +389,9 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/sheets":
                 import sheets
                 return self.send_json(sheets.load())
+            if u.path == "/api/sheets/script":   # スプレッドシートに貼る受け口のコード
+                with open(os.path.join(HERE, "sheets", "pitchcut_receiver.gs"), encoding="utf-8") as f:
+                    return self.send_json({"code": f.read()})
             if u.path == "/api/runs":
                 return self.send_json(list_runs())
             if u.path == "/api/auto":

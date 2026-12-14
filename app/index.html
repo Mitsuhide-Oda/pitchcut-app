@@ -462,11 +462,17 @@ const ICON = {
   fs: svg("M5 5h5v2H7v3H5zM14 5h5v5h-2V7h-3zM5 14h2v3h3v2H5zM17 14h2v5h-5v-2h3z"),
   trail: svg("M4 18c4-1 7-5 9-9l-1.7-1L18 5l-1 6.7-1.7-1c-2.3 4.4-5.8 8.6-10.7 9.8z"),
 };
+const copyText = async t => {
+  try { await navigator.clipboard.writeText(t); return; } catch (e) {}
+  const ta = document.createElement("textarea"); ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove();
+  if (!ok) throw new Error("クリップボードを使えません");
+};
 let LANG = localStorage.getItem("pitchcut.lang") === "en" ? "en" : "ja";
 document.documentElement.lang = LANG;
 const EN = {
   "解析": "Analyze", "結果一覧": "Results", "投手": "Pitchers", "ヘルプ": "Help", "自動で解析": "Auto-analyze", "一球毎": "One pitch",
-  "設定": "Settings", "シート用にコピー": "Copy for sheet", "CSV 書き出し": "CSV", "検出": "DETECTED", "記録": "LOGGED", "一致": "MATCH",
+  "設定": "Settings", "シート用にコピー": "Copy for sheet", "CSV 書き出し": "CSV", "シートへ送る": "Send to sheet", "スプレッドシート連携": "Google Sheets", "つないで保存": "Connect and save", "ウェブアプリの URL": "Web app URL", "合言葉": "Passphrase", "書き込むシート": "Sheet to write to", "受け口のコードをコピー": "Copy receiver code", "検出": "DETECTED", "記録": "LOGGED", "一致": "MATCH",
   "球種": "PITCH TYPE", "コース": "LOCATION", "結果": "RESULT", "打球方向": "DIRECTION", "打球性質": "CONTACT", "備考": "NOTE",
   "保存しました": "Saved", "保存中…": "Saving…", "保存できませんでした": "Could not save", "外す": "Exclude", "戻す": "Restore", "この球を除外": "Exclude pitch",
   "右打": "RHB", "左打": "LHB", "右投": "Throws R", "左投": "Throws L", "記録なし": "No record", "追加": "Added", "外した球": "Excluded",
@@ -675,7 +681,7 @@ function sheetsDialog(after) {
     <label for="s-tok">合言葉</label><input id="s-tok" value="${esc(c.token || "")}" spellcheck="false">
     <label for="s-sheet">書き込むシート</label><select id="s-sheet">${c.sheet ? `<option>${esc(c.sheet)}</option>` : `<option value="">(つないでから選ぶ)</option>`}</select>
     <p class="msg muted" id="s-msg">${c.sheet ? "設定済み" : ""}</p>
-    <div class="acts"><button class="btn" id="s-close">閉じる</button><button class="btn primary" id="s-go">つないで保存</button></div>`;
+    <div class="acts"><button class="btn" id="s-code" style="margin-right:auto" title="スプレッドシートの「拡張機能」→「Apps Script」に貼る受け口のコードをコピーします">受け口のコードをコピー</button><button class="btn" id="s-close">閉じる</button><button class="btn primary" id="s-go">つないで保存</button></div>`;
   document.body.appendChild(d); trEl(d); d.showModal();
   const msg = (t, ng) => { const m = d.querySelector("#s-msg"); m.textContent = t; m.style.color = ng ? "var(--ng, #b3261e)" : ""; };
   const save = async body => {
@@ -691,6 +697,10 @@ function sheetsDialog(after) {
   d.querySelector("#s-go").onclick = () => save({url: d.querySelector("#s-url").value, token: d.querySelector("#s-tok").value, sheet: d.querySelector("#s-sheet").value});
   d.querySelector("#s-sheet").onchange = e => e.target.value && save({sheet: e.target.value});
   d.querySelector("#s-close").onclick = () => d.close();
+  d.querySelector("#s-code").onclick = async () => {
+    try { const r = await api("/api/sheets/script"); await copyText(r.code); msg("コピーしました。Apps Script に貼って保存し、setup を実行してください"); }
+    catch (e) { msg("コピーできませんでした: " + e.message, true); }
+  };
   d.addEventListener("close", () => { d.remove(); after && after(); });
 }
 async function sheetsSend(body, done) {
@@ -934,7 +944,7 @@ ${IKKYU ? `<h3>Record offset</h3><p>If the record is offset (late start of filmi
 <h2 id="h-sheets">Send to Google Sheets</h2>
 <p>Reviewed pitches can be sent straight to a Google spreadsheet through a small receiver (Apps Script) attached to it.</p>
 <ol>
-<li>In the spreadsheet open Extensions → Apps Script, paste <code>sheets/pitchcut_receiver.gs</code> from the GitHub repository and save. If the sheet already has a script, make a new project at script.google.com instead and put the spreadsheet ID in <code>SPREADSHEET_ID</code>.</li>
+<li>Under Results, open Google Sheets and press Copy receiver code. In the spreadsheet open Extensions → Apps Script, replace the contents with it and save. If the sheet already has a script, make a new project at script.google.com instead and put the spreadsheet ID in <code>SPREADSHEET_ID</code>.</li>
 <li>Run the function "setup" and allow access. The log shows the passphrase.</li>
 <li>Deploy → New deployment → Web app, execute as Me, access Anyone. Copy the web app URL.</li>
 <li>Under Results, open Google Sheets, enter the URL and passphrase, press Connect and save, then choose the sheet.</li>
@@ -969,7 +979,7 @@ ${IKKYU ? `<h3>記録とのずれ</h3><p>撮り始めが遅れた、誤検出が
 <h2 id="h-sheets">スプレッドシート連携</h2>
 <p>確認画面で入れた球を、Google スプレッドシートに直接送れます。スプレッドシートに小さな受け口(Apps Script)を付けて使います。</p>
 <ol>
-<li>スプレッドシートの「拡張機能」→「Apps Script」を開き、<code>sheets/pitchcut_receiver.gs</code> の中身を貼って保存します(GitHub のリポジトリにあります)。すでに別のスクリプトがあるときは、script.google.com で新しいプロジェクトを作って貼り、先頭の <code>SPREADSHEET_ID</code> にスプレッドシートの ID を入れます。</li>
+<li>結果一覧の「スプレッドシート連携」で「受け口のコードをコピー」を押します。スプレッドシートの「拡張機能」→「Apps Script」を開き、もとからある中身を消して貼り付け、保存します。すでに別のスクリプトがあるときは、script.google.com で新しいプロジェクトを作って貼り、先頭の <code>SPREADSHEET_ID</code> にスプレッドシートの ID を入れます。</li>
 <li>関数「setup」を選んで実行し、許可します。実行ログに合言葉が出ます。</li>
 <li>「デプロイ」→「新しいデプロイ」で種類を「ウェブアプリ」、実行するユーザーを「自分」、アクセスできるユーザーを「全員」にしてデプロイし、URL を控えます。</li>
 <li>結果一覧の「スプレッドシート連携」に URL と合言葉を入れて「つないで保存」を押し、書き込むシートを選びます。</li>
