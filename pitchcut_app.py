@@ -447,7 +447,7 @@ class H(BaseHTTPRequestHandler):
                 p = self.body()
                 if not p.get("rows"):
                     return self.send_json({"error": "送れる球がありません"}, 400)
-                return self.send_json({**sheets.send(p["rows"], header=p.get("header")), "n": len(p["rows"])})
+                return self.send_json({**sheets.send(p["rows"], header=p.get("header"), scopes=p.get("scopes")), "n": len(p["rows"])})
             if u.path == "/api/auto":
                 c = auto_cfg(); on = bool(self.body().get("on"))
                 if on and not c.get("on"): c["since"] = time.time()   # 入れ直したら、その時から後に置いた動画だけ

@@ -743,7 +743,7 @@ function sheetsDialog(after) {
   d.innerHTML = `<div class="ch"><b>スプレッドシート連携</b>${help("スプレッドシートに付けた受け口(Apps Script)へ、1球ごとの行を送ります。受け口の作り方はヘルプの「スプレッドシート連携」にあります。同じ球をもう一度送ると、前に書いた行を上書きします。")}<button class="btn x" id="s-x" aria-label="閉じる" title="閉じる">×</button></div><div class="bd">
     <label for="s-url">ウェブアプリの URL</label><input id="s-url" class="inp" value="${esc(c.url || "")}" placeholder="https://script.google.com/macros/s/…/exec" spellcheck="false">
     <label for="s-tok">合言葉</label><input id="s-tok" class="inp" value="${esc(c.token || "")}" spellcheck="false">
-    <label for="s-sheet">書き込むシート</label><select id="s-sheet" class="inp">${c.sheet ? `<option>${esc(c.sheet)}</option>` : `<option value="">(つないでから選ぶ)</option>`}</select>
+    <label for="s-sheet">書き込むシート</label><select id="s-sheet" class="inp">${c.sheet ? `<option value="${esc(c.sheet)}" translate="no">${esc(c.sheet)}</option>` : `<option value="">(つないでから選ぶ)</option>`}</select>
     <p class="msg muted" id="s-msg">${c.sheet ? "設定済み" : ""}</p>
     <div class="acts"><button class="btn" id="s-code" style="margin-right:auto" title="スプレッドシートの「拡張機能」→「Apps Script」に貼る受け口のコードをコピーします">受け口のコードをコピー</button><button class="btn" id="s-close">閉じる</button><button class="btn primary" id="s-go">つないで保存</button></div></div>`;
   document.body.appendChild(d); trEl(d); d.showModal();
@@ -754,7 +754,7 @@ function sheetsDialog(after) {
       const r = await api("/api/sheets/config", body);
       SHEETS = r;
       const sel = d.querySelector("#s-sheet");
-      sel.innerHTML = `<option value="">(選ぶ)</option>` + r.sheets.map(n => `<option${n === r.sheet ? " selected" : ""}>${esc(n)}</option>`).join("");
+      sel.innerHTML = `<option value="">(選ぶ)</option>` + r.sheets.map(n => `<option value="${esc(n)}" translate="no"${n === r.sheet ? " selected" : ""}>${esc(n)}</option>`).join("");
       msg(r.sheet ? `「${r.title}」の「${r.sheet}」に送ります` : `「${r.title}」につながりました。書き込むシートを選んでください`);
     } catch (e) { msg(e.message, true); }
   };
@@ -771,7 +771,7 @@ async function sheetsSend(body, done) {
   if (!sheetsReady()) { sheetsDialog(); return; }
   try {
     const r = await api("/api/sheets/send", body);
-    done(`「${SHEETS.sheet}」に ${r.n} 球を送りました(新しく ${r.added} 行・上書き ${r.updated} 行)`);
+    done(`「${SHEETS.sheet}」に ${r.n} 球を送りました(新しく ${r.added} 行・上書き ${r.updated} 行${r.removed ? `・外した球の行を ${r.removed} 行消しました` : ""})`);
   } catch (e) { alert("送れませんでした: " + e.message); }
 }
 
@@ -1476,12 +1476,14 @@ function viewReview(id, st) {
   const SHEET_HEAD = ["日付", "投手", "イニング", "番号", "打者", "球種", "コース", "ストライク/ボール", "動画ファイル名", "リリース秒"];
   $("#sendsheet").onclick = async () => {
     if (!SHEETS) await sheetsCfg();
+    // 球の印は「日付|イニング|投手|何球目」。解析し直しても同じ球は同じ印。外した球の行は受け口が消す
+    const date = res.date || job.date || "", who = job.pitcher || res.pitcher || "", inn = res.inning || job.inning || "";
+    const scope = `${date}|${(String(inn).match(/\d+/) || [inn])[0]}|${String(who).replace(/\s+/g, "")}|`;
     let n = 0; const rows = [];
-    P.forEach((p, i) => { if (p.del) return; const b = batOf(i), co = courseOf(p.cell, b);
-      rows.push({key: `${id}#${p.name}|${Number(p.t).toFixed(2)}`,
-                 values: [res.date || job.date || "", job.pitcher || res.pitcher || "", res.inning || job.inning || "", ++n, b + "打", p.type || "", co.label, co.ball, p.name, p.t]}); });
+    P.forEach((p, i) => { if (p.del) return; const b = batOf(i), co = courseOf(p.cell, b); n++;
+      rows.push({key: scope + n, values: [date, who, inn, n, b + "打", p.type || "", co.label, co.ball, p.name, p.t]}); });
     if (!rows.length) return;
-    sheetsSend({rows, header: SHEET_HEAD}, t => { $("#saved").textContent = t; });
+    sheetsSend({rows, header: SHEET_HEAD, scopes: [scope]}, t => { $("#saved").textContent = t; });
   };
   $("#csv").onclick = () => {
     const rows = [["番号", "動画ファイル名", "開始秒", "リリース秒", "打者", "球種", "コース", "ストライク/ボール", "追加"]];

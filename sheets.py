@@ -22,12 +22,16 @@ def save(cfg):
 
 
 def check_url(url):
-    # 送り先は Apps Script のウェブアプリだけ(手元で試すときの 127.0.0.1 は許す)
-    if not re.match(r"^https://script\.google\.com/macros/s/[\w-]+/exec$|^http://127\.0\.0\.1:\d+/", url or ""):
+    # 送り先は Apps Script のウェブアプリだけ(Google Workspace の /a/macros/ドメイン/ も)。
+    # 手元の偽物で試すときだけ、環境変数 PITCHCUT_SHEETS_TEST=1 で 127.0.0.1 を許す
+    ok = re.match(r"^https://script\.google\.com/(macros|a/macros/[\w.-]+)/s/[\w-]+/exec$", url or "")
+    if not ok and os.environ.get("PITCHCUT_SHEETS_TEST") == "1":
+        ok = re.match(r"^http://127\.0\.0\.1:\d+/sheets-mock$", url or "")
+    if not ok:
         raise ValueError("ウェブアプリの URL(https://script.google.com/macros/s/…/exec)を入れてください")
 
 
-def call(url, payload, timeout=60):
+def call(url, payload, timeout=180):   # 1試合分は書き込みに時間がかかる
     check_url(url)
     req = urllib.request.Request(url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
                                  headers={"Content-Type": "text/plain;charset=utf-8"}, method="POST")
@@ -38,6 +42,8 @@ def call(url, payload, timeout=60):
         raise RuntimeError(f"スプレッドシートにつながりませんでした({e.code})。URL とデプロイの「アクセスできるユーザー: 全員」を確かめてください")
     except urllib.error.URLError as e:
         raise RuntimeError(f"スプレッドシートにつながりませんでした: {e.reason}")
+    except TimeoutError:
+        raise RuntimeError("返事が来るまでに時間がかかりすぎました。シートには書けていることがあるので、確かめてからもう一度送ってください(同じ球は上書きになります)")
     try:
         res = json.loads(body)
     except ValueError:
@@ -51,9 +57,10 @@ def ping(url, token):
     return call(url, {"action": "ping", "token": token})
 
 
-def send(rows, cfg=None, header=None):
-    """rows: [{'key': 球ごとに決まった名前, 'values': [日付, …]}]。header: 空のシートの1行目に書く見出し"""
+def send(rows, cfg=None, header=None, scopes=None):
+    """rows: [{'key': '日付|イニング|投手|番号', 'values': [日付, …]}]。header: 空のシートの1行目に書く見出し。
+    scopes: 送り直す範囲('日付|イニング|投手|')。その範囲で今回送らなかった球の行は消す"""
     cfg = cfg or load()
     if not (cfg.get("url") and cfg.get("token") and cfg.get("sheet")):
         raise RuntimeError("スプレッドシート連携がまだ設定されていません(結果一覧の「スプレッドシート連携」)")
-    return call(cfg["url"], {"action": "append", "token": cfg["token"], "sheet": cfg["sheet"], "rows": rows, "header": header or []})
+    return call(cfg["url"], {"action": "append", "token": cfg["token"], "sheet": cfg["sheet"], "rows": rows, "header": header or [], "scopes": scopes or []})

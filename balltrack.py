@@ -156,11 +156,17 @@ def quiet(C, shape, cell=10, hits=4):
 # 本物の投球と見なす条件: 放物線からのずれ(線の長さ比)、1コマごとの進みのがたつき、最少の点数、追い始めの位置(マウンド→打者の何割までか)
 RES_MAX, JERK_MAX, MIN_PTS, START_MAX = 0.005, 0.08, 8, 0.3
 
-def real_pitch(tr, L):
+def real_pitch(tr, L, skip=None):
     """本物の投球らしいか。(1) ほとんどのコマで見つかっている(ちらつきを拾った線は飛び飛び)
     (2) 手を離れてから打者まで、画面の下へ落ちる(フェンス沿いのちらつきは横に流れるだけ)。落ち方は線全体を放物線で当てはめて測る"""
     k = np.array([q[0] for q in tr], float); x = np.array([q[1] for q in tr], float); y = np.array([q[2] for q in tr], float)
-    if len(tr) / (k[-1] - k[0] + 1) < 0.7: return False
+    span_k = k[-1] - k[0] + 1
+    if skip is not None and len(tr) < span_k:   # ラインに重なって見えなかったコマは、見つからなかったコマに数えない
+        miss = sorted(set(range(int(k[0]), int(k[-1]) + 1)) - {int(q) for q in k})
+        px, py = np.interp(miss, k, x).astype(int), np.interp(miss, k, y).astype(int)
+        ok = (px >= 0) & (py >= 0) & (px < skip.shape[1]) & (py < skip.shape[0])
+        span_k -= int(np.sum(skip[py[ok], px[ok]] > 0))
+    if len(tr) / span_k < 0.7: return False
     # (3) 放物線にきっちり乗り、1コマごとの進みがなめらかに変わる(ちらつきの線はがたつく)
     span = np.hypot(x[-1] - x[0], y[-1] - y[0])
     res = max(np.sqrt(np.mean((np.polyval(np.polyfit(k, a, 2), k) - a) ** 2)) for a in (x, y)) / span
@@ -206,7 +212,7 @@ def link2(C, mound, home, skip=None):
                         gap += 1
                     e = np.array(tr[-1][1:]) - mound   # 本物の投球は打者の近くまで来る。途中で消える線や、打者の上下へそれる線は別のもの
                     s0 = np.array(tr[0][1:]) - mound   # 途中からしか追えていない線は、遠近のせいで球速がずれる
-                    if len(tr) > len(best) and len(tr) >= MIN_PTS and s0 @ f <= START_MAX * L and e @ f >= 0.8 * L and side(e) <= 0.10 * L and real_pitch(tr, L) and smooth_ok(tr): best = tr
+                    if len(tr) > len(best) and len(tr) >= MIN_PTS and s0 @ f <= START_MAX * L and e @ f >= 0.8 * L and side(e) <= 0.10 * L and real_pitch(tr, L, skip) and smooth_ok(tr): best = tr
     return best
 
 
