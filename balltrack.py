@@ -119,6 +119,73 @@ def link_pitch(C, mound, home):
     return best if len(best) >= 5 else []
 
 
+def quiet(C, shape, cell=10, hits=4):
+    """同じ場所で何コマも出る点(木の葉・窓・フェンスのちらつき)を捨てる。ボールは同じ場所を1回しか通らない。
+    続くコマ(ボールがゆっくり進むときは同じマスに2〜3コマいる)は1回と数える"""
+    H, W = shape
+    last = {}; cnt = {}
+    for k, c in enumerate(C):
+        for key in set((int(y) // cell, int(x) // cell) for x, y in c):
+            if k - last.get(key, -9) > 3: cnt[key] = cnt.get(key, 0) + 1
+            last[key] = k
+    return [[(x, y) for x, y in c if cnt.get((int(y) // cell, int(x) // cell), 0) < hits] for c in C]
+
+# 本物の投球と見なす条件: 放物線からのずれ(線の長さ比)、1コマごとの進みのがたつき、最少の点数、追い始めの位置(マウンド→打者の何割までか)
+RES_MAX, JERK_MAX, MIN_PTS, START_MAX = 0.005, 0.08, 8, 0.3
+
+def real_pitch(tr, L):
+    """本物の投球らしいか。(1) ほとんどのコマで見つかっている(ちらつきを拾った線は飛び飛び)
+    (2) 手を離れてから打者まで、画面の下へ落ちる(フェンス沿いのちらつきは横に流れるだけ)。落ち方は線全体を放物線で当てはめて測る"""
+    k = np.array([q[0] for q in tr], float); x = np.array([q[1] for q in tr], float); y = np.array([q[2] for q in tr], float)
+    if len(tr) / (k[-1] - k[0] + 1) < 0.7: return False
+    # (3) 放物線にきっちり乗り、1コマごとの進みがなめらかに変わる(ちらつきの線はがたつく)
+    span = np.hypot(x[-1] - x[0], y[-1] - y[0])
+    res = max(np.sqrt(np.mean((np.polyval(np.polyfit(k, a, 2), k) - a) ** 2)) for a in (x, y)) / span
+    d = np.hypot(np.diff(x), np.diff(y)) / np.diff(k)
+    if res > RES_MAX or np.std(np.diff(d)) / np.mean(d) > JERK_MAX: return False
+    fit = np.polyval(np.polyfit(k, y, 2), [k[0], k[-1]])
+    return (fit[1] - fit[0]) / L >= 0.06
+
+def link2(C, mound, home):
+    """マウンド近くから始まり、ホームへ向かってほぼ同じ速さで進む点列。次のコマの位置を予測して、その近くの点だけを取る"""
+    v = home - mound; L = np.linalg.norm(v)
+    if L < 50: return []
+    f = v / L
+    side = lambda q: abs(q[0] * f[1] - q[1] * f[0])
+    A = [np.array(c, float).reshape(-1, 2) for c in C]
+    best = []
+    for k in range(len(A) - 3):
+        for p0 in A[k]:
+            q0 = p0 - mound
+            if not (-20 < q0 @ f < 0.5 * L) or side(q0) > 0.09 * L: continue
+            for dk in (1, 2):
+                if k + dk >= len(A) or not len(A[k + dk]): continue
+                d = A[k + dk] - p0
+                along = d @ f
+                ok = (along > 3 * dk) & (along < 0.12 * L * dk) & (np.abs(d[:, 0] * f[1] - d[:, 1] * f[0]) < 0.25 * np.maximum(along, 1) + 4)
+                for p1 in A[k + dk][ok]:
+                    vel = (p1 - p0) / dk
+                    tr = [(k, *p0), (k + dk, *p1)]
+                    kk, gap = k + dk, 0
+                    while kk + 1 < len(A) and gap <= 2:
+                        kk += 1
+                        pred = np.array(tr[-1][1:]) + vel * (kk - tr[-1][0])
+                        if (pred - mound) @ f > 0.97 * L: break
+                        if len(A[kk]):
+                            e = np.hypot(*(A[kk] - pred).T)
+                            j = int(np.argmin(e))
+                            if e[j] < max(6, 0.35 * np.linalg.norm(vel) * (kk - tr[-1][0])):
+                                p = A[kk][j]
+                                vel = 0.5 * vel + 0.5 * (p - np.array(tr[-1][1:])) / (kk - tr[-1][0])
+                                tr.append((kk, *p)); gap = 0; continue
+                        gap += 1
+                    e = np.array(tr[-1][1:]) - mound   # 本物の投球は打者の近くまで来る。途中で消える線や、打者の上下へそれる線は別のもの
+                    s0 = np.array(tr[0][1:]) - mound   # 途中からしか追えていない線は、遠近のせいで球速がずれる
+                    if len(tr) > len(best) and len(tr) >= MIN_PTS and s0 @ f <= START_MAX * L and e @ f >= 0.8 * L and side(e) <= 0.10 * L and real_pitch(tr, L) and smooth_ok(tr): best = tr
+    return best
+
+
+
 def mounds_of(info):
     """動画の解析結果から、区間ごとのマウンド位置の列"""
     return info.get("mounds") or ([info["mound"]] if info.get("mound") else [])
@@ -169,7 +236,7 @@ def track_pitches(video, times, rotate, mounds, log=None):
         t, shape, home, C, mi, m = d
         H, W = shape[1], shape[2]
         if np.linalg.norm(home - hmed[mi]) > 0.15 * W: home = hmed[mi]
-        tr = link_pitch(C, m, home)
+        tr = link2(quiet(C, (H, W)), m, home)   # 背景のちらつきを捨ててから、等速の予測でつなぐ
         if not tr: out.append(None); continue
         t0 = max(t - pre, 0)
         pts = [[round(t0 + k / fps, 3), round(x / W, 4), round(y / H, 4)] for k, x, y in tr]
