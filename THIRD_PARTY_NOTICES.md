@@ -13,6 +13,13 @@ pitchcut 本体は MIT License です。exe 版には、次のソフトウェア
 | RTMPose-s (body7) | 骨格推定モデル | Apache-2.0 | https://github.com/open-mmlab/mmpose |
 | YOLOX-tiny (HumanArt) | 人物検出モデル | Apache-2.0 | https://github.com/open-mmlab/mmpose |
 | FFmpeg(LGPL ビルド) | 動画の読み込み | LGPL-2.1 以降 | https://ffmpeg.org/ |
+| pywebview | アプリのウィンドウ | BSD-3-Clause | https://github.com/r0x0r/pywebview |
+| pythonnet / clr_loader | pywebview から .NET を呼ぶ | MIT | https://github.com/pythonnet/pythonnet |
+| Microsoft Edge WebView2(Microsoft.Web.WebView2.*.dll) | 画面の表示 | Microsoft の WebView2 SDK のライセンス | https://www.nuget.org/packages/Microsoft.Web.WebView2 |
+| DirectML(onnxruntime の DirectML.dll) | GPU での骨格推定 | Microsoft の DirectML のライセンス | https://www.nuget.org/packages/Microsoft.AI.DirectML |
+| OpenCV に入っている FFmpeg(opencv_videoio_ffmpeg*.dll) | OpenCV の動画の読み込み | LGPL-2.1 以降 | https://github.com/opencv/opencv-python |
+| OpenSSL(libcrypto / libssl) | Python の通信 | Apache-2.0 | https://www.openssl.org/ |
+| Microsoft Visual C++ ランタイム(msvcp140.dll など) | 実行環境 | Microsoft のソフトウェア ライセンス(再頒布可能ファイル) | https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist |
 
 ## FFmpeg について
 
@@ -20,6 +27,7 @@ exe 版の `ffmpeg\` フォルダにある FFmpeg は、[BtbN/FFmpeg-Builds](htt
 
 - ソースコードは https://ffmpeg.org/download.html と https://github.com/BtbN/FFmpeg-Builds から入手できます。
 - pitchcut は FFmpeg を別のプログラムとして呼び出しているだけで、組み込んではいません。`ffmpeg\` フォルダの中身を、自分で用意した FFmpeg に差し替えて使うこともできます。
+- 同梱した版と入手元は `ffmpeg\SOURCE.txt` にあります。
 - ライセンス本文は `ffmpeg\LICENSE.txt` にあります。
 
 ## モデルについて

@@ -18,10 +18,10 @@ NOSE, LSH, RSH, LWR, RWR, LHIP, RHIP, LKNE, RKNE, LANK, RANK = 0, 5, 6, 9, 10, 1
 UP = 3.0           # 切り出した投手のまわりを何倍に拡大して骨格推定するか
 
 
-def read_crop(video, t0, dur, rotate, box, size):
-    """回転後の画面の box=(x0, y0, w, h) を、元のコマ数で切り出して UP 倍に拡大した BGR のコマ列"""
+def read_crop(video, t0, dur, rotate, box, size, up=UP):
+    """回転後の画面の box=(x0, y0, w, h) を、元のコマ数で切り出して up 倍に拡大した BGR のコマ列"""
     x0, y0, w, h = box
-    W, H = int(w * UP) // 2 * 2, int(h * UP) // 2 * 2
+    W, H = int(w * up) // 2 * 2, int(h * up) // 2 * 2
     vf = {"ccw": "transpose=2,", "cw": "transpose=1,"}.get(rotate or "", "")
     r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(t0, 0):.3f}", "-i", video, "-t", f"{dur:.3f}", "-an",
                         "-vf", f"{vf}crop={w}:{h}:{x0}:{y0},scale={W}:{H}:flags=bicubic",
@@ -66,13 +66,14 @@ def measure(video, rotate, mound, release, home_x, body, size=None, exact=True, 
     bw, bh = int(10 * torso), int(9 * torso)
     x0 = int(np.clip(mx - bw / 2 + d * 1.5 * torso, 0, W - bw)); y0 = int(np.clip(my - 7 * torso, 0, H - bh))
     t0 = max(0.0, release - (1.6 if exact else 2.1))   # 動画の冒頭近くの球でも、コマの時刻がずれないように
-    frames = read_crop(video, t0, 2.0 if exact else 3.0, rotate, (x0, y0, bw, bh), size)
+    up = min(UP, 720.0 / bw)   # 投手が大きく写っている動画では拡大を控える(メモリを使いすぎないように)
+    frames = read_crop(video, t0, 2.0 if exact else 3.0, rotate, (x0, y0, bw, bh), size, up)
     if len(frames) < 20: return None
     ts = t0 + np.arange(len(frames)) / fps
     seq, prev = [], None
     for fr in frames:
         kp, sc = body(fr)
-        kp = np.asarray(kp, np.float32).reshape(-1, 17, 2) / UP + [x0, y0]; sc = np.asarray(sc, np.float32).reshape(-1, 17)
+        kp = np.asarray(kp, np.float32).reshape(-1, 17, 2) / up + [x0, y0]; sc = np.asarray(sc, np.float32).reshape(-1, 17)
         p = pick(kp, sc, prev, mx, my, torso)
         if p is None:
             seq.append(np.full((17, 3), np.nan)); continue
@@ -157,8 +158,17 @@ def make_body(device="auto"):
     if device == "auto":
         device = "dml" if "DmlExecutionProvider" in onnxruntime.get_available_providers() else "cpu"
     det, pose = pitchcut.model_paths()
-    return Body(det=det, det_input_size=(416, 416), pose=pose, pose_input_size=(192, 256),
-                mode="lightweight", backend="onnxruntime", device=device)
+    def mk(d):
+        b = Body(det=det, det_input_size=(416, 416), pose=pose, pose_input_size=(192, 256),
+                 mode="lightweight", backend="onnxruntime", device=d)
+        b(np.zeros((256, 256, 3), np.uint8))   # GPU で実際に動くかを1回試す
+        return b
+    try:
+        return mk(device)
+    except Exception:
+        if device == "cpu":
+            raise
+        return mk("cpu")   # GPU で動かせなければ CPU で
 
 
 def measure_pitch(video, info, p, body, size, W, arm_hint=None):

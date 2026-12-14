@@ -9,11 +9,18 @@ NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def probe(video):
-    p = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate",
+    """(幅, 高さ, fps)。幅と高さは、回転情報(縦向きで撮った iPhone の動画など)に従って回した後のもの"""
+    p = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                        "stream=width,height,r_frame_rate:stream_tags=rotate:stream_side_data=rotation",
                         "-of", "json", video], capture_output=True, text=True, creationflags=NOWIN)
     s = json.loads(p.stdout)["streams"][0]
     num, den = map(int, s["r_frame_rate"].split("/"))
-    return s["width"], s["height"], num / den
+    rot = [d.get("rotation") for d in s.get("side_data_list", []) if "rotation" in d] or [(s.get("tags") or {}).get("rotate")]
+    try:
+        quarter = round(float(rot[0] or 0)) % 180 == 90
+    except (TypeError, ValueError):
+        quarter = False
+    return (s["height"], s["width"], num / den) if quarter else (s["width"], s["height"], num / den)
 
 
 def read_gray(video, t0, dur, rotate=None, size=None):
@@ -117,21 +124,29 @@ def mounds_of(info):
     return info.get("mounds") or ([info["mound"]] if info.get("mound") else [])
 
 
+def mound_index(ms, t):
+    """時刻 t のマウンドの番号: t を含む区間のもの。どこにも入らなければ、いちばん近い区間のもの"""
+    def gap(d):
+        a, b = d.get("segment") or (0, 1e9)
+        return 0 if a - 1 <= t <= b + 1 else min(abs(t - a), abs(t - b))
+    return min(range(len(ms)), key=lambda i: gap(ms[i]))
+
+
+def mound_at(ms, t):
+    """時刻 t のマウンドの位置(mounds_of の1つ)"""
+    return ms[mound_index(ms, t)]
+
+
 def track_pitches(video, times, rotate, mounds, log=None):
     """times: リリース時刻(秒)の列。mounds: 区間ごとのマウンド位置(mounds_of)。返り値: 各球について None か
     {'pts': [[秒, x, y], ...](x, y は回転後の画面に対する 0〜1), 'release': 秒, 'kmh': 球速の目安}"""
     if not mounds: return [None] * len(times)
     size = probe(video)
     fps = size[2]
-    def mound_at(t):
-        for i, d in enumerate(mounds):
-            a, b = d.get("segment") or (0, 1e9)
-            if a - 1 <= t <= b + 1: return i
-        return min(range(len(mounds)), key=lambda i: min(abs(t - x) for x in (mounds[i].get("segment") or (0, 0))))
     pre, post = 0.3, 1.3
     data = []
     for t in times:
-        mi = mound_at(t)
+        mi = mound_index(mounds, t)
         m = np.array([mounds[mi]["x"], mounds[mi]["y"]], float) * SC
         try:
             F, fps = read_gray(video, t - pre, pre + post, rotate, size)

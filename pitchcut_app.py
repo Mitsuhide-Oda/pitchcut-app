@@ -114,10 +114,24 @@ def list_videos():
 
 def write_json(path, obj, **kw):
     """一時ファイルに書いてから置き換える(書きかけを読まれないように)"""
-    tmp = path + ".tmp"
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"   # 同時に保存しても一時ファイルが重ならない
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(obj, f, ensure_ascii=False, **kw)
+        f.flush(); os.fsync(f.fileno())   # 停電などで 0 バイトのファイルが残らないように
     os.replace(tmp, path)
+
+
+def kill_tree(proc):
+    """解析のプロセスを、確認用動画を作っている ffmpeg などの子プロセスごと止める"""
+    if proc.poll() is not None:
+        return
+    try:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=15)
+    except Exception:
+        pass
+    if proc.poll() is None:
+        proc.terminate()
 
 
 def read_json(path):
@@ -151,7 +165,7 @@ def auto_tick():
     c = auto_cfg()
     if not c.get("on") or any(j["proc"].poll() is None for j in list(JOBS.values())):
         return   # 解析中なら次の回に(1本ずつ)
-    used = set()
+    used = set(c.get("skip", []))   # 削除した結果の動画も「使用済み」
     for jid in os.listdir(RUNS) if os.path.isdir(RUNS) else []:
         used.update(os.path.normcase(os.path.abspath(x)) for x in (read_json(os.path.join(RUNS, jid, "job.json")) or {}).get("paths", []))
     lv = list_videos()
@@ -238,12 +252,45 @@ def job_state(jid):
     return st
 
 
+LIST_CACHE = {}   # run → (ファイルの更新時刻, 一覧に要る中身)
+
+
+def run_brief(jid):
+    """結果一覧に要るところだけ(大きい result.json と log.txt は、変わったときだけ読む)"""
+    out = os.path.join(RUNS, jid)
+    if not os.path.isdir(out):
+        return None
+    def mt(n):
+        try:
+            x = os.stat(os.path.join(out, n)); return (x.st_mtime_ns, x.st_size)
+        except OSError:
+            return None
+    key = tuple(mt(n) for n in ("job.json", "result.json", "review.json", "log.txt"))
+    hit = LIST_CACHE.get(jid)
+    if not hit or hit[0] != key:
+        r = read_json(os.path.join(out, "result.json"))
+        hit = (key, {"job": read_json(os.path.join(out, "job.json")) or {},
+                     "result": {"summary": r.get("summary", ""), "match": r.get("match")} if r else None,
+                     "review": bool(key[2]), "log": bool(key[3] and key[3][1])})
+        LIST_CACHE[jid] = hit
+    b = hit[1]
+    st = {"id": jid, "job": b["job"], "result": b["result"], "review": b["review"]}
+    j = JOBS.get(jid)
+    if j and j["proc"].poll() is None:
+        st["status"] = "running"
+    elif st["result"]:
+        st["status"] = "done"
+    else:
+        st["status"] = "failed" if (j or b["log"]) else "unknown"
+    return st
+
+
 def list_runs():
     out = []
     if not os.path.isdir(RUNS):
         return out
     for jid in sorted(os.listdir(RUNS), reverse=True):
-        st = job_state(jid)
+        st = run_brief(jid)
         if not st:
             continue
         j, r = st["job"], st["result"] or {}
@@ -320,7 +367,13 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         return json.loads(self.rfile.read(n) or b"{}")
 
+    def host_ok(self):
+        port = self.server.server_port
+        return self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
+
     def do_GET(self):
+        if not self.host_ok():
+            return self.send_json({"error": "forbidden"}, 403)
         u = urllib.parse.urlparse(self.path)
         q = dict(urllib.parse.parse_qsl(u.query))
         try:
@@ -357,7 +410,7 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urllib.parse.urlparse(self.path)
-        if self.headers.get("Origin") not in (None, f"http://127.0.0.1:{self.server.server_port}",
+        if not self.host_ok() or self.headers.get("Origin") not in (None, f"http://127.0.0.1:{self.server.server_port}",
                                               f"http://localhost:{self.server.server_port}"):
             return self.send_json({"error": "forbidden"}, 403)
         try:
@@ -399,12 +452,16 @@ class H(BaseHTTPRequestHandler):
                 if j and j["proc"].poll() is None:
                     return self.send_json({"error": "解析中の結果は削除できません"}, 400)
                 import shutil
+                gone = (read_json(os.path.join(RUNS, m.group(1), "job.json")) or {}).get("paths", [])
                 shutil.rmtree(os.path.join(RUNS, m.group(1)))
+                if gone:   # 消した結果の動画は、自動解析で作り直さない(容量を空けるために消すことがあるので)
+                    c = auto_cfg(); c["skip"] = sorted(set(c.get("skip", [])) | {os.path.normcase(os.path.abspath(x)) for x in gone})
+                    write_json(AUTO_PATH, c)
                 JOBS.pop(m.group(1), None)
                 return self.send_json({"ok": True})
             m = re.match(r"^/api/runs/([\w]+)/stop$", u.path)
             if m and m.group(1) in JOBS:
-                JOBS[m.group(1)]["proc"].terminate()
+                kill_tree(JOBS[m.group(1)]["proc"])
                 return self.send_json({"ok": True})
             self.send_json({"error": "not found"}, 404)
         except Exception as e:
@@ -475,7 +532,7 @@ def open_window(url):
         WINDOW = None
         return False
     for j in running_jobs():
-        j["proc"].terminate()
+        kill_tree(j["proc"])
     return True
 
 

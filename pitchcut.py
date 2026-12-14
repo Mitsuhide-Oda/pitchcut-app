@@ -13,7 +13,7 @@
   python pitchcut.py 2回_1.MOV 2回_2.MOV --date 2026/03/06 --inning 2回表 --expected 18
 オプションは --help を参照。
 """
-import argparse, csv, html, json, os, subprocess, sys, tempfile, time
+import argparse, csv, html, json, os, re, subprocess, sys, tempfile, time
 import numpy as np
 
 SR = 16000
@@ -68,6 +68,7 @@ def _ffmpeg_frames(video, fps, w, h, t0=0.0, t1=None):
     """ffmpeg で fps 枚/秒の BGR フレームを (t, frame) で返す。t0〜t1 秒だけにもできる。
     GPU デコード(d3d11va)を試し、だめなら CPU デコード。"""
     rng = (["-ss", f"{t0:.3f}"] if t0 else []) + (["-to", f"{t1:.3f}"] if t1 else [])
+    done = 0   # ハードウェアで読めたコマ数(途中で失敗したら、その続きから CPU で読む)
     for hw in (["-hwaccel", "d3d11va"], []):
         p = subprocess.Popen(["ffmpeg", "-v", "error", *hw, *rng, "-i", video, "-an", "-vf", f"fps={fps}",
                               "-pix_fmt", "bgr24", "-f", "rawvideo", "-"],
@@ -77,11 +78,13 @@ def _ffmpeg_frames(video, fps, w, h, t0=0.0, t1=None):
             buf = p.stdout.read(n)
             if len(buf) < n:
                 break
-            yield t0 + k / fps, np.frombuffer(buf, np.uint8).reshape(h, w, 3)
+            if k >= done:
+                yield t0 + k / fps, np.frombuffer(buf, np.uint8).reshape(h, w, 3)
             k += 1
         p.stdout.close(); p.wait()
-        if k:
+        if p.returncode == 0 and k:
             return
+        done = max(done, k)
 
 
 def pose_frames(video, body, crop=None, windows=None, fps=FPS, label=""):
@@ -412,7 +415,8 @@ def rotation(video):
         return _ROT[video]
     import cv2
     cap = cv2.VideoCapture(video)
-    w, h = cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
+    import balltrack
+    w, h = balltrack.probe(video)[:2]   # 回転情報に従って回した後の大きさ(OpenCV が返すコマと同じ向き)
     rot = None
     if ROT_OVERRIDE:
         rot = None if ROT_OVERRIDE == "none" else ROT_OVERRIDE
@@ -453,9 +457,8 @@ def thumb(video, t, path):
 
 
 def video_size(video):
-    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
-                        "-of", "csv=p=0", video], capture_output=True, text=True)
-    w, h = (int(v) for v in r.stdout.strip().split(",")[:2])
+    import balltrack
+    w, h = balltrack.probe(video)[:2]   # 回転情報に従って回した後の大きさ
     return (h, w) if rotation(video) else (w, h)
 
 
@@ -492,8 +495,18 @@ def main(argv=None):
             dev = "dml" if "DmlExecutionProvider" in onnxruntime.get_available_providers() else "cpu"
         log(f"骨格推定: {'GPU (DirectML)' if dev == 'dml' else 'CPU'}")
         det, pose = model_paths()
-        body = Body(det=det, det_input_size=(416, 416), pose=pose, pose_input_size=(192, 256),
-                    mode="lightweight", backend="onnxruntime", device=dev)
+        def mk(d):
+            b = Body(det=det, det_input_size=(416, 416), pose=pose, pose_input_size=(192, 256),
+                     mode="lightweight", backend="onnxruntime", device=d)
+            b(np.zeros((256, 256, 3), np.uint8))   # GPU で実際に動くかを1回試す
+            return b
+        try:
+            body = mk(dev)
+        except Exception as e:
+            if dev == "cpu":
+                raise
+            log(f"GPU で骨格推定を動かせなかったので CPU で続けます({type(e).__name__})")
+            body = mk("cpu")
 
     pitches, vinfo, t_start = [], [], time.time()
     for vi, video in enumerate(a.video):

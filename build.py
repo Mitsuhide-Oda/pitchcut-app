@@ -2,7 +2,7 @@
 
   python build.py
 """
-import io, os, shutil, subprocess, sys, urllib.request, zipfile
+import hashlib, io, json, os, re, shutil, subprocess, sys, urllib.request, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = os.path.join(HERE, "models")
@@ -11,7 +11,22 @@ MODEL_URLS = [
     "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/yolox_tiny_8xb8-300e_humanart-6f3252f9.zip",
     "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/rtmpose-s_simcc-body7_pt-body7_420e-256x192-acd4a1ef_20230504.zip",
 ]
-FFMPEG_URL = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip"
+FFMPEG_REL = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/"
+FFMPEG_FALLBACK = "ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip"
+
+
+def ffmpeg_asset():
+    """BtbN の latest にある、いちばん新しいリリース版(nX.Y)の Windows 64bit・LGPL・shared の zip の名前"""
+    try:
+        with urllib.request.urlopen("https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest", timeout=30) as r:
+            names = [a["name"] for a in json.load(r)["assets"]]
+        hits = [(tuple(map(int, m.groups())), n) for n in names
+                for m in [re.fullmatch(r"ffmpeg-n(\d+)\.(\d+)-latest-win64-lgpl-shared-\d+\.\d+\.zip", n)] if m]
+        if hits:
+            return max(hits)[1]
+    except Exception as e:
+        print("FFmpeg の一覧を取れなかったので、決まった名前で試します:", e, flush=True)
+    return FFMPEG_FALLBACK
 
 
 def fetch(url):
@@ -42,7 +57,16 @@ def get_ffmpeg():
     if os.path.exists(os.path.join(FFMPEG, "ffmpeg.exe")):
         return
     os.makedirs(FFMPEG, exist_ok=True)
-    with zipfile.ZipFile(io.BytesIO(fetch(FFMPEG_URL))) as z:
+    name = ffmpeg_asset()
+    data = fetch(FFMPEG_REL + name)
+    digest = hashlib.sha256(data).hexdigest()
+    sums = fetch(FFMPEG_REL + "checksums.sha256").decode("utf-8", "ignore")   # 配布元のハッシュと照らし合わせる
+    want = next((l.split()[0] for l in sums.splitlines() if l.strip().endswith(name)), None)
+    if want and want.lower() != digest:
+        raise SystemExit(f"FFmpeg のハッシュが配布元の値と合いません: {name}")
+    with open(os.path.join(FFMPEG, "SOURCE.txt"), "w", encoding="utf-8") as f:   # どの版を同梱したか
+        f.write(f"{FFMPEG_REL}{name}\nsha256 {digest}\nソースコード: https://github.com/BtbN/FFmpeg-Builds と https://ffmpeg.org/download.html\n")
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
         for n in z.namelist():
             base = os.path.basename(n)
             if ("/bin/" in n and base.endswith((".exe", ".dll")) and base != "ffplay.exe") or base == "LICENSE.txt":
@@ -55,7 +79,7 @@ def main():
     get_ffmpeg()
     sep = ";"
     subprocess.check_call([
-        sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", "pitchcut", "--windowed",
+        sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", "pitchcut", "--windowed", "--exclude-module", "tkinter",
         "--icon", os.path.join("assets", "pitchcut.ico"),
         "--add-data", f"app{sep}app", "--add-data", f"models{sep}models",
         "--collect-all", "webview",

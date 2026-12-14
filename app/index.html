@@ -60,6 +60,7 @@ kbd{border:1px solid #555;border-bottom-width:2px;border-radius:3px;padding:0 4p
 .froot .help{flex:none}
 .folder>button{all:unset;display:flex;justify-content:space-between;width:100%;box-sizing:border-box;padding:7px 10px;border-radius:var(--r);cursor:pointer}
 .folder>button:hover{background:var(--soft)}
+.folder>button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .folder.open>button{font-weight:600}
 .items{display:flex;flex-wrap:wrap;gap:5px;padding:4px 10px 12px}
 .item{border:1px solid var(--line);background:#fff;border-radius:var(--r);padding:3px 10px;cursor:pointer;font-size:13px}
@@ -345,7 +346,7 @@ function route() {
 window.addEventListener("hashchange", route);
 
 /* ---------- 解析する ---------- */
-const PREF = JSON.parse(localStorage.getItem("pitchcut.pref") || "{}");
+const PREF = new Proxy({}, {get: (_, k) => JSON.parse(localStorage.getItem("pitchcut.pref") || "{}")[k]});
 async function viewNew() {
   $("#main").innerHTML = `<div class="new">
     <div class="panel folders" id="folders"><div class="muted">動画フォルダを読み込み中…</div></div>
@@ -432,6 +433,7 @@ function showForm(folder, item) {
 
 /* ---------- 結果一覧 ---------- */
 async function viewRuns() {
+  clearTimeout(timer);
   $("#main").innerHTML = `<div class="panel"><h2>結果一覧</h2><div id="tbl" class="muted">読み込み中…</div></div>`;
   const g = routeGen;
   let runs;
@@ -451,9 +453,9 @@ async function viewRuns() {
     if (!e.target.closest("[data-delrun]")) { location.hash = "#run/" + tr.dataset.id; return; }
     const r = runs.find(x => x.id === tr.dataset.id);
     if (!confirm(`${r.date} ${r.inning} の結果を削除します。入力した球種・コースも消えます(元の動画は消えません)。`)) return;
-    api(`/api/runs/${tr.dataset.id}/delete`, {}).then(viewRuns).catch(err => alert(err.message));
+    api(`/api/runs/${tr.dataset.id}/delete`, {}).then(() => g === routeGen && viewRuns()).catch(err => alert(err.message));
   });
-  if (runs.some(r => r.status === "running")) timer = setTimeout(viewRuns, 3000);
+  if (runs.some(r => r.status === "running")) timer = setTimeout(() => g === routeGen && viewRuns(), 3000);
 }
 
 /* ---------- 試合の投球動作 ---------- */
@@ -534,6 +536,7 @@ async function viewRun(id) {
 
 function viewProgress(id, st) {
   const j = st.job || {};
+  const old = $("#log"), keep = old && old.scrollTop + old.clientHeight < old.scrollHeight - 20 ? old.scrollTop : null;
   $("#main").innerHTML = `<div class="panel" style="max-width:900px;margin:0 auto">
     <h2>${esc(j.date || "")} ${esc(j.inning || "")} を解析${st.status === "running" ? "中" : "できませんでした"}</h2>
     <p class="muted small">${esc((j.paths || []).map(p => p.split(/[\\/]/).pop()).join(", "))}</p>
@@ -542,7 +545,7 @@ function viewProgress(id, st) {
       ${st.status === "running" ? `<button class="btn" id="stop">中止</button>` : `<a class="btn" href="#new">戻る</a>`}
       ${st.status === "running" ? `<span style="align-self:center">${help("5分の動画で GPU 約2分、CPU 約4分\nページを閉じても解析は続きます")}</span>` : ""}
     </div></div>`;
-  const lg = $("#log"); lg.scrollTop = lg.scrollHeight;
+  const lg = $("#log"); lg.scrollTop = keep ?? lg.scrollHeight;
   const stop = $("#stop"); if (stop) stop.onclick = () => api(`/api/runs/${id}/stop`, {});
   if (st.status === "running" || st.status === "unknown") timer = setTimeout(() => viewRun(id), 2000);
 }
@@ -695,12 +698,17 @@ function viewReview(id, st) {
   const metrics = p => { const s = sugOf(p); return s ? `<span class="kmh" title="軌跡から求めた目安。球速は30fpsの動画で ±7% ほどずれる。曲がりは直線から下へそれる量(大きいほどよく曲がって落ちる)">${Math.round(s.kmh)} km/h 曲がり ${Math.round(s.bend * 100)}</span>` : ""; };
   let P = st.review?.pitches || res.pitches.map(p => ({name: p.name, t: p.t, start: p.start ?? Math.max(+(p.t + .5 - lead).toFixed(1), 0), type: "", cell: null, del: false, added: false}));
   let cur = 0, saveT = null, dirty = false, gen = 0;
+  let inflight = Promise.resolve();
+  const note = t => { const el = $("#saved"); if (el) el.textContent = t; else if (t === "保存できませんでした") alert("入力を保存できませんでした。もう一度その結果を開いて確かめてください。"); };
+  const send = () => { const body = {pitches: P, throws: THROWS};
+    return inflight = inflight.catch(() => {}).then(() => api(`/api/runs/${id}/review`, body)); };
   const save = () => {
-    dirty = true; const my = ++gen; clearTimeout(saveT); $("#saved").textContent = "保存中…";
+    dirty = true; const my = ++gen; clearTimeout(saveT); note("保存中…");
     saveT = setTimeout(async () => {
-      try { await api(`/api/runs/${id}/review`, {pitches: P, throws: THROWS}); }
-      catch (e) { if (my === gen) $("#saved").textContent = "保存できませんでした"; return; }
-      if (my === gen) { dirty = false; $("#saved").textContent = "保存しました"; }
+      saveT = null;
+      try { await send(); }
+      catch (e) { if (my === gen) note("保存できませんでした"); return; }
+      if (my === gen) { dirty = false; note("保存しました"); }
     }, 600);
   };
   const alive = () => P.filter(p => !p.del);
@@ -821,13 +829,14 @@ function viewReview(id, st) {
     if (loaded && proxyOf[loaded] && vid.src.includes("/runs/")) {   // 確認用の動画が読めなければ元の動画で
       const t = vid.currentTime; delete proxyOf[loaded];
       vid.src = "/video?path=" + encodeURIComponent(loaded);
-      vid.addEventListener("loadedmetadata", () => vid.currentTime = t, {once: true});
+      vid.addEventListener("loadedmetadata", () => { if (t > 0 && vid.currentTime < 0.01) vid.currentTime = t; }, {once: true});
       return;
     }
     $("#vidnote").textContent = "この動画を再生できません。iPhone の動画(HEVC)は、Microsoft Store の「HEVC ビデオ拡張機能」を入れると再生できます";
   };
+  vid.addEventListener("loadedmetadata", () => { const n = $("#vidnote"); if (n && n.textContent.startsWith("この動画を再生できません")) n.textContent = ""; });
   // シークバー: 動画全体。この動画にある球の位置に目盛り、今の球は太く
-  const fmtT = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
+  const fmtT = t => { const d = Math.round(t * 10); return `${Math.floor(d / 600)}:${((d % 600) / 10).toFixed(1).padStart(4, "0")}`; };
   // 今の球の前後だけを拡大したシークバー(開始1秒前〜リリース3秒後、0.1秒刻み)
   let FW = [0, 1];
   // 投球の軌跡: その球の時間帯だけ、ボールが通ったところまで線を伸ばして描く
@@ -926,8 +935,8 @@ function viewReview(id, st) {
     const setDir = k => { const t = TYPES[k], d = $(`[data-dir="${k}"]`).value;
       DIRS[t] = d; saveDirs(); drawTypes(); draw(); };
     $("#typechips").querySelectorAll("[data-dir]").forEach(x => x.onchange = () => setDir(+x.dataset.dir));
-    $("#typechips").querySelectorAll("[data-rm]").forEach(a => a.onclick = e => { e.preventDefault(); TYPES.splice(+a.dataset.rm, 1); saveTypes(); drawTypes(); });
-    $("#typechips").querySelectorAll("[data-up]").forEach(a => a.onclick = e => { e.preventDefault(); const k = +a.dataset.up; [TYPES[k - 1], TYPES[k]] = [TYPES[k], TYPES[k - 1]]; saveTypes(); drawTypes(); });
+    $("#typechips").querySelectorAll("[data-rm]").forEach(a => a.onclick = e => { e.preventDefault(); TYPES.splice(+a.dataset.rm, 1); saveTypes(); drawTypes(); draw(); });
+    $("#typechips").querySelectorAll("[data-up]").forEach(a => a.onclick = e => { e.preventDefault(); const k = +a.dataset.up; [TYPES[k - 1], TYPES[k]] = [TYPES[k], TYPES[k - 1]]; saveTypes(); drawTypes(); draw(); });
   };
   let mode = localStorage.getItem("pitchcut.mode") || "list";
   let autoNext = localStorage.getItem("pitchcut.autonext") === "1";
@@ -1092,11 +1101,15 @@ function viewReview(id, st) {
     const arrow = e.key === "ArrowLeft" || e.key === "ArrowRight";
     const typing = e.target.matches("input,select,textarea");
     // Alt+← → は入力中でも前後の球(ブラウザの「戻る」にしない)
-    if (arrow && e.altKey) { e.preventDefault(); seek(cur + (e.key === "ArrowRight" ? 1 : -1), true, !typing); return; }
+    if (arrow && e.altKey) {
+      e.preventDefault();
+      if (typing && mode === "single") e.target.blur();   // 入力を確定してから(カードを描き直すので)
+      seek(cur + (e.key === "ArrowRight" ? 1 : -1), true, !typing || mode === "single"); return;
+    }
     if (typing) { if (e.key === "Escape") e.target.blur(); return; }
     // コースのマスはキーボードでも選べる(Tab で移動して Enter / Space)
     if (e.target.matches("[data-z]") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.target.click(); return; }
-    if (e.target.matches("button")) e.target.blur();   // ボタンにフォーカスが残っていても Space で再生/停止にする
+    if (e.target.matches("button")) { if (e.key === "Enter") return; e.target.blur(); }   // Enter はボタンを押す。Space は再生/停止
     // 前後の球: PageUp / PageDown(一覧表示では ← → だけでも)
     if (e.key === "PageUp" || e.key === "PageDown" || (arrow && mode !== "single")) {
       seek(cur + (e.key === "ArrowRight" || e.key === "PageDown" ? 1 : -1));
@@ -1136,6 +1149,9 @@ function viewReview(id, st) {
   document.addEventListener("keydown", keyHandler);
   document.addEventListener("keyup", keyUpHandler);
   window.onbeforeunload = () => dirty ? "" : undefined;
+  { const vc = viewCleanup;   // 画面を離れるとき: 待っている保存はすぐ送る
+    viewCleanup = () => { vc && vc(); window.onbeforeunload = null;
+      if (saveT) { clearTimeout(saveT); saveT = null; send().catch(() => note("保存できませんでした")); } }; }
   const drawThrows = () => $("#throws").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.t === THROWS));
   $("#throws").querySelectorAll("button").forEach(b => b.onclick = () => { THROWS = b.dataset.t; drawThrows(); save(); draw(); });
   drawThrows();
@@ -1143,9 +1159,9 @@ function viewReview(id, st) {
   $("#padstyle").querySelectorAll("button").forEach(b => b.onclick = () => { PAD_STYLE = b.dataset.ps; localStorage.setItem("pitchcut.padstyle", PAD_STYLE); drawPadStyle(); draw(); });
   drawPadStyle();
   $("#c-auto").checked = autoNext;
-  $("#c-auto").onchange = e => { autoNext = e.target.checked; localStorage.setItem("pitchcut.autonext", autoNext ? "1" : "0"); };
+  $("#c-auto").onchange = e => { autoNext = e.target.checked; localStorage.setItem("pitchcut.autonext", autoNext ? "1" : "0"); e.target.blur(); };
   $("#addtype").onclick = () => { if (addType($("#newtype").value)) { $("#newtype").value = ""; drawTypes(); } };
-  $("#newtype").onkeydown = e => { if (e.key === "Enter") $("#addtype").click(); };
+  $("#newtype").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) $("#addtype").click(); };
   drawTypes(); seek(0, false);
 }
 
