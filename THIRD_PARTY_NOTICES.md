@@ -20,6 +20,7 @@ pitchcut 本体は MIT License です。exe 版には、次のソフトウェア
 | OpenCV に入っている FFmpeg(opencv_videoio_ffmpeg*.dll) | OpenCV の動画の読み込み | LGPL-2.1 以降 | https://github.com/opencv/opencv-python |
 | Roboto Condensed(app/fonts/RobotoCondensed.ttf) | 画面の文字 | SIL Open Font License 1.1 | https://github.com/googlefonts/RobotoCondensed |
 | Fira Mono(app/fonts/FiraMono-*.ttf) | 画面の数字 | SIL Open Font License 1.1 | https://github.com/mozilla/Fira |
+| Noto Sans JP(app/fonts/NotoSansJP-VF.ttf) | 画面の日本語 | SIL Open Font License 1.1 | https://github.com/notofonts/noto-cjk |
 | OpenSSL(libcrypto / libssl) | Python の通信 | Apache-2.0 | https://www.openssl.org/ |
 | Microsoft Visual C++ ランタイム(msvcp140.dll など) | 実行環境 | Microsoft のソフトウェア ライセンス(再頒布可能ファイル) | https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist |
 
