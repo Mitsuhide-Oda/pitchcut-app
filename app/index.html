@@ -234,6 +234,11 @@ header h1{font:700 18px var(--num);letter-spacing:.06em}
 header h1 .lp{color:var(--acc)}
 #tbl td:first-child{white-space:nowrap}
 a.btn{color:inherit;text-decoration:none;display:inline-flex;align-items:center}
+.gst{border-collapse:collapse;margin:4px 0 18px;font-variant-numeric:tabular-nums}
+.gst th,.gst td{padding:5px 14px;border-bottom:1px solid var(--line);text-align:right}
+.gst th:first-child,.gst td:first-child{text-align:left}
+.gst th{font-weight:500;color:var(--muted)}
+#gspeed h3{margin:0 0 6px}
 .autorow{display:flex;align-items:center;gap:6px;padding:0 10px}
 .sw{display:inline-flex;align-items:center;gap:8px;height:var(--h);cursor:pointer;user-select:none;font-size:13px;font-weight:600;flex:none}
 .sw input{position:absolute;opacity:0;width:0;height:0;margin:0}
@@ -502,7 +507,17 @@ async function viewGame(date) {
   $("#main").innerHTML = `<div class="panel game">
     <div class="ghead"><h2>${esc(date)} 投球動作 ${help("点は1球ずつ、緑の線はイニングごとの真ん中の値(3球以上あるイニングだけ)。\n同じ試合の中で比べてください。撮影位置が違う試合どうしは比べられません。\n体の大きさで割った値なので、単位はありません。点を押すと、そのイニングの確認画面を開きます。")}</h2>
       ${types.length ? `<div class="seg" id="gty"><button class="on" data-t="">すべて</button>${types.map(t => `<button data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>` : ""}</div>
-    <div id="gcharts"></div></div>`;
+    <div id="gspeed"></div><div id="gcharts"></div></div>`;
+  // 球種ごとの球速(軌跡から出した目安)。球種の絞り込みとは関係なく、全部の球種を並べる
+  const all = inns.flatMap(x => x.pitches), byT = new Map();
+  all.forEach(p => { const k = p.type || ""; if (!byT.has(k)) byT.set(k, []); byT.get(k).push(p); });
+  const order = [...types, ...(byT.has("") ? [""] : [])];
+  const srow = k => { const ps = byT.get(k) || [], v = ps.map(p => p.kmh).filter(x => x != null).sort((a, b) => a - b);
+    const avg = v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+    return `<tr${k ? "" : ' class="muted"'}><td>${k ? esc(k) : "球種なし"}</td><td>${ps.length}</td><td>${v.length}</td>
+      <td>${avg == null ? "" : avg.toFixed(0)}</td><td>${v.length ? v[v.length - 1] : ""}</td><td>${v.length ? v[0] : ""}</td></tr>`; };
+  $("#gspeed").innerHTML = `<h3>球種ごとの球速 <span class="muted">(km/h)</span> ${help("ボールの軌跡から出した球速の目安です(±7%ほどの誤差)。\n軌跡が取れた球だけで計算しています。\n球種は確認画面で入れたもの" + "を使います。")}</h3>
+    <table class="gst"><tr><th>球種</th><th>球数</th><th>測れた球</th><th>平均</th><th>最速</th><th>最遅</th></tr>${order.map(srow).join("")}</table>`;
   $("#gty")?.querySelectorAll("button").forEach(b => b.onclick = () => { ty = b.dataset.t; $("#gty").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); draw(); });
   draw();
 }
