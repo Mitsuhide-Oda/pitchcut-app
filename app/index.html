@@ -232,6 +232,7 @@ main .review{align-items:stretch}
 .bslot{color:#c2c9c5}
 header h1{font:700 18px var(--num);letter-spacing:.06em}
 header h1 .lp{color:var(--acc)}
+.autorow{display:flex;align-items:center;gap:6px;padding:0 10px}
 .sw{display:inline-flex;align-items:center;gap:8px;height:var(--h);cursor:pointer;user-select:none;font-size:13px;font-weight:600;flex:none}
 .sw input{position:absolute;opacity:0;width:0;height:0;margin:0}
 .sw .track{position:relative;width:36px;height:20px;border-radius:10px;background:#c9cfcb;transition:background .15s}
@@ -345,10 +346,12 @@ async function viewNew() {
   let data;
   try { data = await api("/api/videos"); } catch (e) { $("#folders").innerHTML = `<div class="hint">${esc(e.message)}</div>`; return; }
   const box = $("#folders");
-  const head = `<div class="froot"><span class="small muted" title="${esc(data.root)}">${esc(data.root)}</span><button class="btn" id="pick">フォルダを選ぶ</button>${help("この下の試合ごとのフォルダを一覧にします\nフォルダ名の先頭が 2026_03_06 なら日付、ファイル名に _1回 があればイニングとして読みます")}</div>`;
-  const bindPick = () => $("#pick").onclick = async () => { $("#pick").disabled = true;
+  const head = `<div class="autorow"><label class="sw" id="auto"><input type="checkbox" role="switch"><span class="track"></span>自動で解析</label>${help("動画フォルダに新しいイニングの動画を置くと、30秒ほどで自動で解析を始めます(1本ずつ)。\nスイッチを入れたときより前からある動画は対象にしません。解析が終わると結果一覧に「自動」の印付きで並びます。")}</div><div class="froot"><span class="small muted" title="${esc(data.root)}">${esc(data.root)}</span><button class="btn" id="pick">フォルダを選ぶ</button>${help("この下の試合ごとのフォルダを一覧にします\nフォルダ名の先頭が 2026_03_06 なら日付、ファイル名に _1回 があればイニングとして読みます")}</div>`;
+  const bindAuto = () => api("/api/auto").then(c => { const cb = $("#auto input"); if (!cb) return; cb.checked = !!c.on;
+    cb.onchange = () => api("/api/auto", {on: cb.checked}).catch(e => { cb.checked = !cb.checked; alert(e.message); }); }).catch(() => $("#auto")?.remove());
+  const bindPick = () => { bindAuto(); return $("#pick").onclick = async () => { $("#pick").disabled = true;
     try { const r = await api("/api/pickfolder", {}); if (r.changed) return viewNew(); } catch (e) { alert(e.message); }
-    $("#pick").disabled = false; };
+    $("#pick").disabled = false; }; };
   if (data.error) { box.innerHTML = head + `<div class="hint">${esc(data.error)}</div>`; bindPick(); return; }
   if (!data.folders.length) { box.innerHTML = head + `<div class="empty">動画がありません</div>`; bindPick(); return; }
   box.innerHTML = head +
@@ -434,7 +437,7 @@ async function viewRuns() {
       <td class="small">${esc(r.files.join(", "))}</td><td>${esc(r.summary || "")}</td>
       <td>${r.status === "running" ? `<span class="badge">解析中</span>` : r.status === "failed" ? `<span class="badge b-ng">失敗</span>` :
         r.match ? `<span class="badge b-ok">一致</span>` : r.match === false ? `<span class="badge b-ng">要確認</span>` : ""}</td>
-      <td>${r.reviewed ? `<span class="badge">確認済み</span>` : ""}</td>
+      <td>${r.reviewed ? `<span class="badge">確認済み</span>` : ""}${r.auto ? ` <span class="badge" title="動画を置いたときに自動で解析した結果">自動</span>` : ""}</td>
       <td>${r.status === "running" ? "" : `<button class="btn" data-delrun title="この結果と確認用の動画を削除(元の動画は消しません)">削除</button>`}</td></tr>`).join("") + `</table>`;
   $("#tbl").querySelectorAll("tr.click").forEach(tr => tr.onclick = e => {
     if (e.target.closest("[data-game]")) return;

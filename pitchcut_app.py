@@ -128,6 +128,58 @@ def read_json(path):
         return None
 
 
+# ---------- 新しい動画の自動解析 ----------
+AUTO_PATH = os.path.join(DATA, "auto.json")
+AUTO_SEEN = {}   # パス → 前に見たときの大きさ(コピーが終わったかを見る)
+
+
+def auto_cfg():
+    c = read_json(AUTO_PATH)
+    if not isinstance(c, dict):
+        c = {"on": True, "since": time.time()}   # 初めて使うときから後に置かれた動画だけを対象にする
+        os.makedirs(DATA, exist_ok=True); write_json(AUTO_PATH, c)
+    return c
+
+
+def auto_params(folder, it):
+    """自動解析に渡す中身。一球速報でイニングの表裏が決まらなければ、球数の照合なしで解析する"""
+    p = {"paths": it["paths"], "date": folder["date"], "inning": f"{it['inning_no']}回", "source": "none", "auto": True}
+    return p
+
+
+def auto_tick():
+    c = auto_cfg()
+    if not c.get("on") or any(j["proc"].poll() is None for j in JOBS.values()):
+        return   # 解析中なら次の回に(1本ずつ)
+    used = set()
+    for jid in os.listdir(RUNS) if os.path.isdir(RUNS) else []:
+        used.update(os.path.normcase(os.path.abspath(x)) for x in (read_json(os.path.join(RUNS, jid, "job.json")) or {}).get("paths", []))
+    lv = list_videos()
+    for folder in lv.get("folders", []):
+        if not folder.get("date"): continue
+        for it in folder["items"]:
+            if not it["inning_no"] or any(os.path.normcase(os.path.abspath(x)) in used for x in it["paths"]): continue
+            try:
+                st = [os.stat(x) for x in it["paths"]]
+            except OSError:
+                continue
+            sizes = [x.st_size for x in st]
+            if max(max(x.st_mtime, x.st_ctime) for x in st) < c.get("since", 0): continue
+            if [AUTO_SEEN.get(x) for x in it["paths"]] != sizes:   # 大きさが変わらなくなるまで待つ(コピー中)
+                AUTO_SEEN.update(zip(it["paths"], sizes)); continue
+            start_job(auto_params(folder, it))
+            return
+
+
+def auto_loop():
+    while True:
+        time.sleep(30)
+        try:
+            auto_tick()
+        except Exception as e:
+            print("自動解析:", e, flush=True)
+
+
 # ---------- 解析ジョブ ----------
 def start_job(p):
     paths = p["paths"]
@@ -191,7 +243,7 @@ def list_runs():
         j, r = st["job"], st["result"] or {}
         out.append({"id": jid, "status": st["status"], "date": j.get("date", ""), "inning": j.get("inning", ""),
                     "files": [os.path.basename(x) for x in j.get("paths", [])], "summary": r.get("summary", ""),
-                    "match": r.get("match"), "reviewed": bool(st["review"])})
+                    "match": r.get("match"), "reviewed": bool(st["review"]), "auto": bool(j.get("auto"))})
     return out
 
 
@@ -271,6 +323,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(list_videos())
             if u.path == "/api/runs":
                 return self.send_json(list_runs())
+            if u.path == "/api/auto":
+                return self.send_json(auto_cfg())
             if u.path == "/api/game":
                 return self.send_json(game_mech(q["date"]))
             m = re.match(r"^/api/runs/([\w]+)$", u.path)
@@ -302,6 +356,9 @@ class H(BaseHTTPRequestHandler):
         try:
             if u.path == "/api/run":
                 return self.send_json({"id": start_job(self.body())})
+            if u.path == "/api/auto":
+                c = auto_cfg(); c["on"] = bool(self.body().get("on")); write_json(AUTO_PATH, c)
+                return self.send_json(c)
             if u.path == "/api/pickfolder":
                 d = pick_folder()
                 if d:
@@ -431,6 +488,7 @@ def main():
         save_config()
     use_bundled_ffmpeg()
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)
+    threading.Thread(target=auto_loop, daemon=True).start()
     url = f"http://127.0.0.1:{a.port}/"
     print(f"pitchcut: {url}  (動画フォルダ: {CFG['videos']})", flush=True)
     if not (a.browser or a.no_browser):
