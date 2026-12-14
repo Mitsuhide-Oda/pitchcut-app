@@ -383,6 +383,8 @@ class H(BaseHTTPRequestHandler):
         try:
             if u.path in ("/", "/index.html"):
                 return self.send_file(os.path.join(HERE, "app", "index.html"), "text/html; charset=utf-8")
+            if re.fullmatch(r"/fonts/[A-Za-z0-9_-]+\.ttf", u.path):   # 同梱のフォント(Roboto Condensed・Fira Mono、OFL)
+                return self.send_file(os.path.join(HERE, "app", "fonts", u.path.rsplit("/", 1)[1]), "font/ttf")
             if u.path == "/api/videos":
                 return self.send_json(list_videos())
             if u.path == "/api/runs":

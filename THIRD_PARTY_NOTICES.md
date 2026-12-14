@@ -18,6 +18,8 @@ pitchcut 本体は MIT License です。exe 版には、次のソフトウェア
 | Microsoft Edge WebView2(Microsoft.Web.WebView2.*.dll) | 画面の表示 | Microsoft の WebView2 SDK のライセンス | https://www.nuget.org/packages/Microsoft.Web.WebView2 |
 | DirectML(onnxruntime の DirectML.dll) | GPU での骨格推定 | Microsoft の DirectML のライセンス | https://www.nuget.org/packages/Microsoft.AI.DirectML |
 | OpenCV に入っている FFmpeg(opencv_videoio_ffmpeg*.dll) | OpenCV の動画の読み込み | LGPL-2.1 以降 | https://github.com/opencv/opencv-python |
+| Roboto Condensed(app/fonts/RobotoCondensed.ttf) | 画面の文字 | SIL Open Font License 1.1 | https://github.com/googlefonts/RobotoCondensed |
+| Fira Mono(app/fonts/FiraMono-*.ttf) | 画面の数字 | SIL Open Font License 1.1 | https://github.com/mozilla/Fira |
 | OpenSSL(libcrypto / libssl) | Python の通信 | Apache-2.0 | https://www.openssl.org/ |
 | Microsoft Visual C++ ランタイム(msvcp140.dll など) | 実行環境 | Microsoft のソフトウェア ライセンス(再頒布可能ファイル) | https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist |
 

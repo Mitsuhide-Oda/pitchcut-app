@@ -5,11 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PITCHCUT</title>
 <style>
+@font-face{font-family:"Roboto Condensed";src:url(/fonts/RobotoCondensed.ttf) format("truetype");font-weight:100 900}
+@font-face{font-family:"Fira Mono";src:url(/fonts/FiraMono-Regular.ttf) format("truetype");font-weight:400}
+@font-face{font-family:"Fira Mono";src:url(/fonts/FiraMono-Bold.ttf) format("truetype");font-weight:700}
 :root{
   --bg:#fff; --panel:#fff; --ink:#18211d; --sub:#68726d; --line:#dce1de; --acc2:#3fcf8e; --soft:#f1f3f1;
-  --acc:#1f6b4a; --r:3px; --h:36px;
-  --jp:"Noto Sans JP","Noto Sans",sans-serif;
-  --num:"Noto Sans JP","Noto Sans",sans-serif;
+  --acc:#1f6b4a; --r:0; --h:36px;
+  --jp:"Roboto Condensed","Noto Sans JP","Yu Gothic UI",sans-serif;
+  --num:"Fira Mono","Roboto Condensed",monospace;
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
@@ -279,6 +282,144 @@ a.btn{color:inherit;text-decoration:none;display:inline-flex;align-items:center}
 .pad .seam{fill:none;stroke:#c9ceca;stroke-width:1.5}
 .tedit{display:grid;grid-template-columns:auto 1fr auto auto;gap:4px 8px;align-items:center;margin:8px 0}
 .tedit select{padding:2px 4px}
+/* ---- ヘッダー右端: 表示の言語とヘルプ ---- */
+#hdr-run:empty{display:none}
+nav a,.board .game,.board .stat{white-space:nowrap}
+.hright{display:flex;align-items:center;gap:10px;margin-left:16px;flex:none}
+#hdr-run:empty+.hright{margin-left:auto}
+.lang{display:inline-flex;border:1px solid #cfd3d1}
+.lang button{border:0;background:#fff;height:30px;padding:0 10px;font-size:12px;font-weight:700;color:var(--sub);cursor:pointer}
+.lang button.on{background:var(--acc);color:#fff}
+.hq{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border:1px solid #cfd3d1;color:var(--sub);text-decoration:none;font-weight:700}
+.hq:hover,.hq.on{color:var(--ink);border-color:var(--ink)}
+.board{margin:-10px 0}
+.board .acts{gap:8px;padding-right:0}
+/* ---- 確認画面(キャンバスの案): 動画は余白なしで左上から、下に球の帯、右に入力 ---- */
+main:has(.review){padding:0}
+.review{grid-template-columns:minmax(0,1fr) 440px;gap:0}
+.review .stage{width:min(100%, calc((100vh - 150px) * 16 / 9));margin:0}
+.review>.panel{border:0;border-left:1px solid var(--line);padding:16px 20px;min-height:calc(100vh - 53px)}
+.review .hint{margin:0}
+.vbadge{position:absolute;left:14px;top:12px;z-index:2;display:flex;gap:8px;pointer-events:none}
+.vbadge span{background:#0000008c;color:#fff;font-size:13px;padding:4px 10px}
+.vbadge span:empty{display:none}
+.stage .zreset{left:auto;right:8px}
+.strip{display:flex;gap:4px;overflow-x:auto;padding:12px 16px 14px}
+.strip button{flex:none;width:54px;height:60px;border:1px solid var(--line);background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;cursor:pointer}
+.strip button:hover{border-color:#b9bfbc}
+.strip button.cur{border:2px solid var(--acc)}
+.strip button.del{opacity:.35}
+.strip .n{font:11px var(--num);color:var(--sub)}
+.strip .c{font-size:11px;font-weight:700;line-height:14px}
+.strip .none{color:#b9bfbc;height:18px;line-height:18px}
+.strip svg{width:18px;height:18px;display:block}
+.strip .dot{width:9px;height:9px;border-radius:50%;margin:4px}
+.card .bhead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.card .bname{font-size:20px;font-weight:700;line-height:1.3}
+.card .bsub{font-size:13px;color:var(--sub);margin-top:2px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.card .bsub b{font:600 15px var(--num);color:var(--ink)}
+.card .lab{font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--sub);margin:16px 0 8px;display:flex;align-items:center;gap:8px}
+.card .lab .clabel{margin-left:auto;font-size:14px;letter-spacing:0;color:var(--ink)}
+.card .lab .clabel small{font-weight:400;color:var(--sub);margin-left:4px}
+.seg.sm button{height:26px;min-width:0;padding:0 10px;font-size:12px}
+.tgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;user-select:none}
+.tgrid .tb{height:52px;border:1px solid #cfd3d1;background:#fff;font-size:14px;font-weight:500;cursor:pointer;padding:0 4px;display:flex;align-items:center;justify-content:center;gap:6px;min-width:0}
+.tgrid .tb i{width:8px;height:8px;border-radius:50%;flex:none}
+.tgrid .tb:hover,.tgrid .tb.hot{border-color:var(--ink)}
+.tgrid .tb.sug{border:1px dashed var(--acc)}
+.tgrid .tb.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.tgrid .tb.on i{box-shadow:0 0 0 1.5px #fff}
+.tgrid .two{display:grid;height:52px;border:1px solid #cfd3d1;min-width:0}
+.tgrid .two .tb{height:auto;border:0;font-size:13px}
+.tgrid .two .tb+.tb{border-top:1px solid #e3e5e4}
+.tgrid .two .tb.hot{box-shadow:inset 0 0 0 1px var(--ink)}
+.tgrid .two .tb.sug{box-shadow:inset 0 0 0 1px var(--acc)}
+.tgrid .free{height:52px;border:1px dashed #d6dad8;background:#fafbfa;color:#b9bfbc;font-size:20px;cursor:pointer;padding:0}
+.tgrid .free:hover{color:var(--sub);border-color:#b9bfbc}
+.tgrid input.free{font-size:13px;color:var(--ink);text-align:center;cursor:text;border-style:solid;border-color:var(--ink);background:#fff}
+.tgrid .ball{height:52px;display:flex;align-items:center;justify-content:center}
+.tgrid .ball span{width:22px;height:22px;border-radius:50%;border:2px solid var(--ink);background:#fff;cursor:grab;touch-action:none}
+.ballghost{position:fixed;z-index:60;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:2px solid var(--ink);background:#fff;pointer-events:none}
+.rgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px}
+.rgrid label,.notel{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--sub);min-width:0}
+.rgrid select{width:100%;padding:0 4px}
+.rgrid .need{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.rgrid select:disabled{opacity:.35}
+.notel{margin-top:8px}
+.card .bsug{margin-top:8px}
+.card .cfoot{margin-top:16px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:#8a908d}
+.card .zonewrap{justify-content:flex-start}
+/* ---- 投手ページ(キャンバスの案) ---- */
+main:has(.pp){max-width:none;background:#f4f5f4;min-height:calc(100vh - 53px)}
+.pp{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.pp>section{flex:1 1 400px;min-width:0;background:#fff;border:1px solid #d6dad8;padding:14px 18px 16px;display:flex;flex-direction:column;gap:8px}
+.pp h1{margin:0;font-size:30px;font-weight:500;text-align:center}
+.pp h2{margin:0;text-align:center;font-size:19px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:6px}
+.pp .role{text-align:center;color:var(--sub);font-size:14px}
+.pp .sub{text-align:center;font-size:13px;color:var(--sub)}
+.pp table{font-size:13px}
+.pp th{color:var(--ink);font-weight:700;border-bottom:2px solid var(--ink);text-align:right;padding:4px}
+.pp td{padding:4px;text-align:right;border-bottom:1px solid #eef0ef}
+.pp th:nth-child(-n+2),.pp td:nth-child(-n+2){text-align:left}
+.pp tr.g{cursor:pointer}.pp tr.g:hover td{background:#f7f8f7}
+.pp tr.g.on td{background:#e7f1ec}
+.pp tr.tot td{background:#e3e5e4;font-weight:700}
+.pp .num{font-family:var(--num)}
+.pp .usage{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:6px 8px;font-size:13px}
+.pp .usage .hd{font-size:12px;font-weight:700;color:var(--sub);text-align:center}
+.pp .usage .l{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.pp .usage .r{display:flex;align-items:center;gap:6px}
+.pp .usage .bar{height:12px}
+.pp .usage .nm{text-align:center}
+.pp .usage .nm span{display:inline-block;min-width:84px;padding:2px 6px;color:#fff;font-weight:700;font-size:12px}
+.pp .rkhead,.pp .rk2{display:grid;grid-template-columns:118px minmax(0,1fr) 56px;align-items:center}
+.pp .rkhead{font-size:11px;font-weight:700;margin-top:4px}
+.pp .rkhead div{display:flex;justify-content:space-between}
+.pp .sect{font-size:13px;font-weight:700;margin:6px 0 1px;padding-bottom:2px;border-bottom:1px solid var(--ink);display:flex;justify-content:space-between;align-items:baseline}
+.pp .sect span{font-size:12px;font-weight:400;color:var(--sub);font-family:var(--num)}
+.pp .rk2{height:22px}
+.pp .rk2 .ml{font-size:12px;color:#3d423f;display:flex;align-items:center;justify-content:flex-end;gap:4px;padding-right:10px}
+.pp .rk2 .v{font:12px var(--num);text-align:right}
+.pp .track{position:relative;height:12px;background:#f4f5f4}
+.pp .track .mid{position:absolute;left:50%;top:0;bottom:0;width:1px;background:#fff}
+.pp .track .fill{position:absolute;left:0;top:0;bottom:0}
+.pp .track .pc{position:absolute;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:1.5px solid #fff;color:#fff;font:700 10px var(--num);display:flex;align-items:center;justify-content:center}
+.pp .track.none{background:repeating-linear-gradient(135deg,#f4f5f4 0 6px,#eceeed 6px 12px)}
+.pp .mhelp{font-size:12px;color:#3d423f;background:#f4f5f4;padding:5px 10px;margin:1px 0 3px;line-height:1.5}
+.qb{width:16px;height:16px;padding:0;border-radius:50%;border:1px solid #b9bfbc;background:#fff;color:var(--sub);font-size:10px;line-height:14px;cursor:pointer;flex:none}
+.qb.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.pp .scat{width:100%;height:auto;display:block}
+.pp .scat circle.dot{cursor:pointer;stroke:#fff;stroke-width:1.5}
+.pp .scat circle.dot:hover{stroke:var(--ink);stroke-width:2.5}
+.pp .scat text{font-size:11px;fill:var(--sub)}
+.pp .ars{display:grid;row-gap:6px;font-size:13px;text-align:center;align-items:center}
+.pp .ars .k{text-align:right;color:#2b5c6e;font-size:12px}
+.pp .ars .t{display:flex;flex-direction:column;align-items:center;gap:4px;font-weight:700}
+.pp .ars .t i{width:34px;height:12px;border-radius:6px}
+.gtabs{display:flex;gap:4px;flex-wrap:wrap}
+.gtabs button{height:30px;padding:0 9px;border:1px solid #cfd3d1;background:#fff;font-size:13px;cursor:pointer;font-family:var(--num)}
+.gtabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.clipbg{position:fixed;inset:0;z-index:70;background:#14181699;display:flex;align-items:flex-start;justify-content:center;padding-top:70px}
+.clip{width:min(820px,calc(100% - 48px));background:#fff;box-shadow:0 12px 40px #0000004d}
+.clip .ch{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.clip .ch .code{display:inline-block;padding:2px 8px;color:#fff;font-weight:700;font-size:12px}
+.clip .ch b{font-size:16px;font-weight:500}
+.clip .cv{position:relative;aspect-ratio:16/9;background:#111}
+.clip .cv video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.clip .cv .vbadge span{font-family:var(--num)}
+.clip .cf{display:flex;align-items:center;gap:8px;padding:10px 16px;font-size:13px}
+/* ---- ヘルプページ ---- */
+.helpdoc{max-width:880px;margin:0 auto;line-height:1.8}
+.helpdoc h2{font-size:20px;margin:28px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.helpdoc h2:first-child{margin-top:0}
+.helpdoc h3{font-size:15px;margin:16px 0 4px}
+.helpdoc p,.helpdoc li{font-size:14px}
+.helpdoc table{margin:6px 0 12px}
+.helpdoc td,.helpdoc th{padding:5px 10px;font-size:13px}
+.helpdoc td:first-child{white-space:nowrap;font-weight:600}
+.helpdoc kbd{font-family:var(--num)}
+.helpdoc .toc{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin-bottom:12px}
+.helpdoc .toc a{color:var(--acc)}
 @media (max-width:1000px){.new,.review{grid-template-columns:1fr}header{flex-wrap:wrap}.board{margin:0}}
 </style>
 </head>
@@ -287,6 +428,10 @@ a.btn{color:inherit;text-decoration:none;display:inline-flex;align-items:center}
   <h1><span class="lp">P</span>ITCHCUT</h1>
   <nav><a href="#new" id="nav-new">解析</a><a href="#runs" id="nav-runs">結果一覧</a></nav>
   <div id="hdr-run"></div>
+  <div class="hright">
+    <span class="lang" role="group" aria-label="表示の言語"><button data-lang="ja">JA</button><button data-lang="en">EN</button></span>
+    <a href="#help" class="hq" id="nav-help" title="ヘルプ" aria-label="ヘルプ">?</a>
+  </div>
 </header>
 <main id="main"></main>
 
@@ -310,6 +455,72 @@ const ICON = {
   fs: svg("M5 5h5v2H7v3H5zM14 5h5v5h-2V7h-3zM5 14h2v3h3v2H5zM17 14h2v5h-5v-2h3z"),
   trail: svg("M4 18c4-1 7-5 9-9l-1.7-1L18 5l-1 6.7-1.7-1c-2.3 4.4-5.8 8.6-10.7 9.8z"),
 };
+let LANG = localStorage.getItem("pitchcut.lang") === "en" ? "en" : "ja";
+document.documentElement.lang = LANG;
+const EN = {
+  "解析": "Analyze", "結果一覧": "Results", "投手": "Pitchers", "ヘルプ": "Help", "自動で解析": "Auto-analyze", "一球毎": "One pitch",
+  "設定": "Settings", "シート用にコピー": "Copy for sheet", "CSV 書き出し": "CSV", "検出": "DETECTED", "記録": "LOGGED", "一致": "MATCH",
+  "球種": "PITCH TYPE", "コース": "LOCATION", "結果": "RESULT", "打球方向": "DIRECTION", "打球性質": "CONTACT", "備考": "NOTE",
+  "保存しました": "Saved", "保存中…": "Saving…", "保存できませんでした": "Could not save", "外す": "Exclude", "戻す": "Restore", "この球を除外": "Exclude pitch",
+  "右打": "RHB", "左打": "LHB", "右投": "Throws R", "左投": "Throws L", "記録なし": "No record", "追加": "Added", "外した球": "Excluded",
+  "等速": "1×", "投球なし": "No pitches", "その他の球種": "Other type", "球種名": "Type name", "ボール": "Ball", "ストライク": "Strike",
+  "高め": "High", "低め": "Low", "真ん中": "Middle", "内角": "In", "外角": "Away", "内角高め": "High-in", "内角低め": "Low-in", "外角高め": "High-away", "外角低め": "Low-away",
+  "見逃しストライク": "Called strike", "見逃しボール": "Ball", "空振り": "Swinging strike", "ファウル": "Foul", "ゴロ": "Ground ball", "フライ": "Fly ball",
+  "ライナー": "Line drive", "四球": "Walk", "死球": "HBP", "該当なし": "None", "ゴロアウト": "Groundout", "フライアウト": "Flyout", "ライナーアウト": "Lineout",
+  "単打": "Single", "内野安打": "Infield single", "二塁打": "Double", "三塁打": "Triple", "本塁打": "Home run",
+  "投": "P", "捕": "C", "一": "1B", "二": "2B", "三": "3B", "遊": "SS", "左": "LF", "左中": "LCF", "中": "CF", "右中": "RCF", "右": "RF",
+  "ストレート": "Fastball", "フォーシーム": "Four-seam", "スライダー": "Slider", "スイーパー": "Sweeper", "カーブ": "Curve", "ナックルカーブ": "Knuckle curve",
+  "チェンジアップ": "Changeup", "サークルチェンジ": "Circle change", "フォーク": "Splitter", "スプリット": "Split", "ツーシーム": "Two-seam", "シンカー": "Sinker",
+  "シュート": "Shuuto", "カット": "Cutter", "カットボール": "Cutter", "スラーブ": "Slurve", "その他": "Other",
+  "動画": "Video", "日付": "Date", "イニング": "Inning", "表": "Top", "裏": "Bot", "照合": "Check", "一球速報": "Ikkyu", "手入力": "Manual", "照合しない": "None",
+  "詳細設定": "Advanced", "チームID": "Team ID", "処理": "Device", "回転": "Rotation", "自動": "Auto", "解析する": "Analyze",
+  "イニングを選択": "Select an inning", "動画フォルダを読み込み中…": "Loading video folders…", "一球速報を確認中…": "Checking Ikkyu…", "一球速報: 試合なし": "Ikkyu: no game",
+  "自動(GPUがあればGPU)": "Auto (GPU if available)", "左に90°": "90° left", "右に90°": "90° right", "回さない": "None", "なし": "None",
+  "動作": "Mechanics", "コピー": "Copy", "削除": "Delete", "解析中": "Running", "失敗": "Failed", "要確認": "Check", "確認済み": "Reviewed",
+  "まだ結果がありません": "No results yet", "読み込み中…": "Loading…", "チームの投手": "Team pitchers", "全部": "All", "試合": "G", "球数": "PIT", "打者": "BF",
+  "投球動作": "Mechanics", "すべて": "All", "球種ごとの球速": "Velocity by pitch type", "測れた球": "Tracked", "平均": "Avg", "最速": "Max", "最遅": "Min", "球種なし": "No type",
+  "球速": "Velocity", "トップの手の高さ": "Hand height at top", "着地の肘の高さ": "Elbow height at landing", "リリースの手の高さ": "Release height", "踏み出し": "Stride",
+  "イニングごとの真ん中の値(表)": "Median by inning (table)", "測れた球がありません": "No tracked pitches", "中止": "Stop", "戻る": "Back",
+  "コースを入れたら次の球へ": "Next pitch after choosing a location", "前の球": "Previous pitch", "次の球": "Next pitch", "閉じる": "Close",
+  "前の同じ球種": "Prev", "次の同じ球種": "Next", "確認画面で開く": "Open in review", "表示の言語": "Language", "この大会の記録がありません": "No games in this season",
+  "一球速報から集めています…": "Collecting from Ikkyu…", "投手 | 右投": "P | Throws R", "投手 | 左投": "P | Throws L", "合計": "Total",
+  "この球の動画がありません": "No video for this pitch", "この向きに球種を足す": "Add a pitch type in this direction"
+};
+// 数や名前を含む表示は形で置き換える
+const EN_RE = [[/(\d+)回表/g, "TOP $1"], [/(\d+)回裏/g, "BOT $1"], [/(\d+)回(?![表裏])/g, "INN $1"], [/打席(\d+)球目/g, "PITCH $1 OF PA"],
+  [/(\d+)球目/g, "#$1"], [/記録 (\d+)/g, "REC $1"], [/(\d+) 球多い/g, "$1 EXTRA"], [/(\d+) 球少ない/g, "$1 SHORT"], [/(\d+) ?球/g, "$1 P"],
+  [/(\d+)試合/g, "$1 G"], [/(\d+)番 /g, "#$1 "], [/ ?秒/g, " s"], [/曲がり/g, "BREAK"], [/候補 /g, "Suggest "], [/投手 /g, "P "]];
+const JP = /[\u3040-\u30ff\u3400-\u9fff]/;
+const trS = s => { const k = s.trim(); if (!k || !JP.test(k)) return s; if (EN[k] != null) return s.replace(k, EN[k]);
+  let o = s; for (const [re, r] of EN_RE) o = o.replace(re, r); return o; };
+const TR_ATTR = ["title", "placeholder", "aria-label", "data-tip"];
+const trEl = root => {
+  if (LANG !== "en" || !root) return;
+  if (root.nodeType === 3) { if (!root.parentElement?.closest("script,style,textarea,.log,[translate=no]")) { const v = trS(root.nodeValue); if (v !== root.nodeValue) root.nodeValue = v; } return; }
+  if (root.nodeType !== 1 || root.closest("script,style,.log,[translate=no]")) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  for (let n = root; n; n = w.nextNode()) {
+    if (n.nodeType === 3) { if (!n.parentElement.closest("script,style,textarea,.log,[translate=no]")) { const v = trS(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; } }
+    else for (const a of TR_ATTR) { const v0 = n.getAttribute(a); if (v0) { const v = trS(v0); if (v !== v0) n.setAttribute(a, v); } }
+  }
+};
+new MutationObserver(ms => { if (LANG !== "en") return;
+  for (const m of ms) {
+    if (m.type === "characterData") trEl(m.target);
+    else if (m.type === "attributes") { const v0 = m.target.getAttribute(m.attributeName); if (v0) { const v = trS(v0); if (v !== v0) m.target.setAttribute(m.attributeName, v); } }
+    else m.addedNodes.forEach(trEl);
+  } }).observe(document.body, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: TR_ATTR});
+document.querySelectorAll(".lang button").forEach(b => { b.classList.toggle("on", b.dataset.lang === LANG);
+  b.onclick = () => { if (b.dataset.lang === LANG) return; localStorage.setItem("pitchcut.lang", b.dataset.lang); location.reload(); }; });
+const L2 = (ja, en) => LANG === "en" ? en : ja;   // 言語ごとに文が違うところ(ヘルプなど)
+// 球種の色(色の見分けやすさを検査済み)と略号。略号の文字は黒のままにして、色だけに頼らない
+const TYPE_COLOR = {"ストレート": "#d0404e", "フォーシーム": "#d0404e", "カーブ": "#2a78c4", "ナックルカーブ": "#2a78c4", "スライダー": "#c79a1c", "スイーパー": "#c79a1c",
+  "Hスライダー": "#c79a1c", "スラーブ": "#c79a1c", "フォーク": "#20a39a", "スプリット": "#20a39a", "SFF": "#20a39a", "ツーシーム": "#e3792f", "シンカー": "#e3792f",
+  "シュート": "#8158c8", "チェンジアップ": "#5a9a2a", "サークルチェンジ": "#5a9a2a", "カット": "#9b5a2a", "カットボール": "#9b5a2a"};
+const typeColor = t => TYPE_COLOR[t] || "#8a908d";
+const TYPE_CODE = {"ストレート": "ST", "フォーシーム": "FF", "カーブ": "CB", "ナックルカーブ": "KC", "スライダー": "SL", "スイーパー": "SW", "Hスライダー": "SL", "スラーブ": "SV",
+  "フォーク": "FK", "スプリット": "FS", "SFF": "FS", "ツーシーム": "2S", "シンカー": "SI", "シュート": "SH", "チェンジアップ": "CH", "サークルチェンジ": "CH", "カット": "CT", "カットボール": "CT"};
+const typeCode = t => TYPE_CODE[t] || (t ? [...t].slice(0, 2).join("") : "");
 const help = t => `<span class="help" tabindex="0" role="button" aria-label="ヘルプ" data-tip="${esc(t)}">?</span>`;
 // ? にカーソルを合わせる(またはクリック)とヘルプ
 const tip = document.createElement("div"); tip.id = "tip"; document.body.appendChild(tip);
@@ -343,9 +554,11 @@ function route() {
   const h = location.hash || "#new";
   $("#nav-new").classList.toggle("on", h === "#new");
   $("#nav-runs").classList.toggle("on", h.startsWith("#run"));
+  $("#nav-help").classList.toggle("on", h === "#help");
   if (h.startsWith("#run/")) return viewRun(h.slice(5));
   if (h.startsWith("#game/")) return viewGame(decodeURIComponent(h.slice(6)));
   if (h === "#runs") return viewRuns();
+  if (h === "#help") return viewHelp();
   return viewNew();
 }
 window.addEventListener("hashchange", route);
@@ -566,75 +779,34 @@ const DEFAULT_TYPES = ["ストレート", "スライダー", "カーブ", "チ�
 let TYPES = JSON.parse(localStorage.getItem("pitchcut.types") || "null") || DEFAULT_TYPES.slice();
 // 球種の変化の向き(捕手から見た向き。右投手のとき。左投手は左右反転)
 // U=ストレート、R0=右横、R30/R60=右下(浅/深)、D=真下、L60/L30=左下(深/浅)、L0=左横
-const DEFAULT_DIRS = {"ストレート": "U", "カット": "R0", "カットボール": "R0", "スライダー": "R30", "Hスライダー": "R0",
-  "スラーブ": "R30", "カーブ": "R60", "ナックルカーブ": "R60", "フォーク": "D", "SFF": "D", "スプリット": "D",
-  "チェンジアップ": "L60", "サークルチェンジ": "L60", "シンカー": "L30", "ツーシーム": "L0", "シュート": "L0"};
-let DIRS = {...DEFAULT_DIRS, ...JSON.parse(localStorage.getItem("pitchcut.dirs2") || "{}")};
-const saveDirs = () => localStorage.setItem("pitchcut.dirs2", JSON.stringify(DIRS));
-const DIR_OPTS = [["", "なし"], ["U", "↑ ストレート"], ["R0", "→ 横"], ["R30", "↘ 浅め"], ["R60", "↘ 深め"], ["D", "↓ 真下"],
-  ["L60", "↙ 深め"], ["L30", "↙ 浅め"], ["L0", "← 横"]];
-const ANG = {U: 270, R0: 0, R30: 30, R60: 60, D: 90, L60: 120, L30: 150, L0: 180};
+// U=↑ UR=↗ R=→ DR=↘ D=↓ DL=↙ L=← UL=↖。確認画面ではボールのまわりの 3×3 の、その向きの箱に置く
+const DEFAULT_DIRS = {"ストレート": "U", "フォーシーム": "U", "カット": "UR", "カットボール": "UR", "スライダー": "R", "Hスライダー": "R", "スイーパー": "R",
+  "スラーブ": "DR", "カーブ": "DR", "ナックルカーブ": "DR", "フォーク": "D", "SFF": "D", "スプリット": "D",
+  "チェンジアップ": "DL", "サークルチェンジ": "DL", "シンカー": "DL", "ツーシーム": "L", "シュート": "UL"};
+let DIRS = {...DEFAULT_DIRS};
+{ const OLD = {U: "U", R0: "R", R30: "R", R60: "DR", D: "D", L60: "DL", L30: "DL", L0: "L"};   // 前の版の向き(自分で足した球種だけ引き継ぐ)
+  for (const [t, d] of Object.entries(JSON.parse(localStorage.getItem("pitchcut.dirs2") || "{}")))
+    if (!(t in DEFAULT_DIRS)) { const m = (d || "").match(/^[A-Z]+\d*/); DIRS[t] = m && OLD[m[0]] || ""; } }
+Object.assign(DIRS, JSON.parse(localStorage.getItem("pitchcut.dirs3") || "{}"));
+const saveDirs = () => localStorage.setItem("pitchcut.dirs3", JSON.stringify(DIRS));
+const DIR_OPTS = [["", "なし"], ["U", "↑"], ["UR", "↗"], ["R", "→"], ["DR", "↘"], ["D", "↓"], ["DL", "↙"], ["L", "←"], ["UL", "↖"]];
+const ANG = {U: 270, UR: 315, R: 0, DR: 45, D: 90, DL: 135, L: 180, UL: 225};
 const parseDir = d => { const m = (d || "").match(/^([A-Z]+\d*)(?::(\d))?$/); return m && m[1] in ANG ? {dir: m[1], amt: +(m[2] || 0)} : null; };
-// ボックス表示: ボールのまわりに球種名の箱を向きの位置に置く(捕手から見た向き。左投手は左右反転)
-const BOX_POS = {U: [0, -64], R0: [150, 0], R30: [150, 48], R60: [116, 96], D: [0, 140], L60: [-116, 96], L30: [-150, 48], L0: [-150, 0]};
-function padSvgBox(sel, throws, sug) {
-  const M = throws === "左" ? -1 : 1, H = 38;
-  const BW = Math.max(96, ...TYPES.filter(t => parseDir(DIRS[t])).map((t, k) => (t.length + 1.4) * 17.5 + 22));   // 箱の幅はいちばん長い名前にそろえる
-  const slots = {};
-  TYPES.forEach((t, k) => { const d = parseDir(DIRS[t]); if (d) (slots[d.dir] ||= []).push({t, k}); });
-  let spokes = "", boxes = "", xs = [0], ys = [-30, 30];
-  Object.entries(slots).forEach(([dir, list]) => {
-    list.forEach((x, j) => {
-      let [bx, by] = BOX_POS[dir];
-      // 同じ向きに複数あれば外側へ並べる(横向きは横に、それ以外は下/上に)
-      if (dir === "R0" || dir === "L0") bx += Math.sign(bx) * j * 116; else by += Math.sign(by || 1) * j * (H + 4);
-      bx *= M;
-      const w = BW;
-      const a = Math.atan2(by, bx), r0 = 28;
-      spokes += `<line class="spoke ${x.t === sel ? "on" : ""}" x1="${(Math.cos(a) * r0).toFixed(1)}" y1="${(Math.sin(a) * r0).toFixed(1)}" x2="${bx}" y2="${by}"/>`;
-      boxes += `<g class="bx ${x.t === sel ? "on" : x.t === sug ? "sug" : ""}" data-type="${esc(x.t)}"><rect x="${(bx - w / 2).toFixed(1)}" y="${by - H / 2}" width="${w.toFixed(1)}" height="${H}"/>
-        <text x="${bx}" y="${by + 5}" text-anchor="middle">${x.k < 9 ? `<tspan class="key">${x.k + 1} </tspan>` : ""}${esc(x.t)}</text></g>`;
-      xs.push(bx - w / 2, bx + w / 2); ys.push(by - H / 2, by + H / 2);
-    });
-  });
-  const ball = `<circle class="ballc" r="26"/><path class="seam" d="M-13 -22 Q-4 0 -13 22 M13 -22 Q4 0 13 22"/>`;
-  const top = Math.min(...ys) - 6, bot = Math.max(...ys) + 6, hw = Math.max(...xs.map(Math.abs)) + 6;
-  return `<svg class="pad" viewBox="${-hw.toFixed(0)} ${top.toFixed(0)} ${(2 * hw).toFixed(0)} ${(bot - top).toFixed(0)}" width="100%">${spokes}${boxes}<g class="ballg">${ball}</g></svg>`;
+// ボールのまわりの 3×3 に、向きごとの球種の箱を置く(捕手から見た向き。左投手は左右反転)。同じ向きが複数あれば箱を上下に分ける
+const SLOT = {UL: 0, U: 1, UR: 2, L: 3, R: 5, DL: 6, D: 7, DR: 8};
+const MIRROR = {UL: "UR", UR: "UL", L: "R", R: "L", DL: "DR", DR: "DL", U: "U", D: "D"};
+const dirOfSlot = (k, throws) => { const d = Object.keys(SLOT).find(x => SLOT[x] === k); return throws === "左" ? MIRROR[d] : d; };
+function typeGrid(sel, throws, sug) {
+  const cells = Array.from({length: 9}, () => []);
+  TYPES.forEach(t => { const d = parseDir(DIRS[t]); if (!d) return; cells[SLOT[throws === "左" ? MIRROR[d.dir] : d.dir]].push(t); });
+  const tb = t => `<button class="tb ${t === sel ? "on" : t === sug ? "sug" : ""}" data-type="${esc(t)}"><i style="background:${typeColor(t)}"></i>${esc(t)}</button>`;
+  return `<div class="tgrid">${cells.map((list, k) => k === 4 ? `<div class="ball"><span title="ドラッグして球種の箱で離すと選べます"></span></div>` :
+    !list.length ? `<button class="free" data-free="${dirOfSlot(k, throws)}" title="この向きに球種を足す">+</button>` :
+    list.length === 1 ? tb(list[0]) : `<div class="two" style="grid-template-rows:repeat(${list.length},minmax(0,1fr))">${list.map(tb).join("")}</div>`).join("")}</div>`;
 }
-let PAD_STYLE = localStorage.getItem("pitchcut.padstyle") || "box";
-function padSvg(sel, throws, sug) {
-  if (PAD_STYLE === "box") return padSvgBox(sel, throws, sug);
-  const M = throws === "左" ? -1 : 1, N = 4, R0 = 44, BL = 15, GAP = 3, BW = 21, END = R0 + N * (BL + GAP);
-  const slots = {};
-  TYPES.forEach((t, k) => { const d = parseDir(DIRS[t]); if (d) (slots[d.dir] ||= []).push({t, k, amt: d.amt}); });
-  let out = "", xs = [END, -END], ys = [0];
-  Object.entries(slots).forEach(([dir, list]) => {
-    const a0 = ANG[dir], a = M < 0 ? 180 - a0 : a0, r = a * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
-    const on = list.some(x => x.t === sel), first = list[0];
-    // ブロックは +x 方向に並べて回転させる
-    let blocks = "";
-    if (dir === "U") {
-      blocks = `<path class="blk f" d="M${R0} ${-BW / 2} h22 l16 ${BW / 2} l-16 ${BW / 2} h-22 z"/>`;
-    } else {
-      for (let i = 0; i < N; i++) blocks += `<rect class="blk f" x="${R0 + i * (BL + GAP)}" y="${-BW / 2}" width="${BL}" height="${BW}"/>`;
-    }
-    const tipR = dir === "U" ? R0 + 38 : END;
-    // 名前は先端の外。同じ向きに複数あれば重ねて並べ、それぞれ押せる
-    const lr = tipR + 12, lx = c * lr, ly = s * lr;
-    const anchor = Math.abs(c) < .3 ? "middle" : c > 0 ? "start" : "end";
-    const lines = list.length, lh = 18;
-    const y0 = Math.abs(c) < .3 ? (s > 0 ? ly + 14 : ly - 4 - (lines - 1) * lh) : ly + 5 - (lines - 1) * lh / 2;
-    const labels = list.map((x, j) => `<text x="${lx.toFixed(1)}" y="${(y0 + j * lh).toFixed(1)}" text-anchor="${anchor}" data-type="${esc(x.t)}" ${x.t === sel ? 'style="fill:var(--acc)"' : ""}>${x.k < 9 ? `<tspan class="key">${x.k + 1} </tspan>` : ""}${esc(x.t)}</text>`).join("");
-    out += `<g class="arw ${on ? "on" : ""}" data-type="${esc(on ? sel : first.t)}"><g transform="rotate(${a})">
-      <rect class="hit" x="${R0}" y="${-BW}" width="${tipR - R0}" height="${BW * 2}"/>${blocks}</g>${labels}</g>`;
-    const tw = Math.max(...list.map(x => x.t.length + 1.5)) * 15.5;
-    xs.push(anchor === "start" ? lx + tw : anchor === "end" ? lx - tw : lx + tw / 2, anchor === "middle" ? lx - tw / 2 : lx, c * tipR);
-    ys.push(s * tipR - 10, s * tipR + 10, y0 - 15, y0 + (lines - 1) * lh + 5);
-  });
-  const ball = `<circle class="ballc" r="26"/><path class="seam" d="M-13 -22 Q-4 0 -13 22 M13 -22 Q4 0 13 22"/>`;
-  const top = Math.min(...ys) - 6, bot = Math.max(...ys) + 6, hw = Math.max(...xs.map(Math.abs)) + 6;
-  return `<svg class="pad" viewBox="${-hw.toFixed(0)} ${top.toFixed(0)} ${(2 * hw).toFixed(0)} ${(bot - top).toFixed(0)}" width="100%">${out}<g class="ballg">${ball}</g></svg>`;
-}
+// 球の帯の矢印(画面上の向き a 度。右=0、下=90)
+const arrowSvg = (a, col) => `<svg viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" style="transform:rotate(${a + 90}deg)" aria-hidden="true"><path d="M12 20V5M6 11l6-6 6 6"/></svg>`;
+const screenAng = (dir, throws) => { const a0 = ANG[dir]; return throws === "左" ? ((180 - a0) % 360 + 360) % 360 : a0; };
 // 画面上の向き(度。右=0、下=90)ごとの球種
 function padSlots(throws) {
   const out = [];
@@ -689,6 +861,65 @@ const RATES = [0.1, 0.25, 0.5, 1, 2];
 let TRAIL = localStorage.getItem("pitchcut.trail") !== "0";
 let RATE = RATES.includes(+localStorage.getItem("pitchcut.rate")) ? +localStorage.getItem("pitchcut.rate") : 1;
 const KEYS = "Alt+← →  前後の球(PageUp / PageDown でも)\n矢印キー  球種(一球毎の表示。一覧表示では前後の球)\nSpace  再生 / 停止\n, .  1コマ戻す / 進める\n< >  再生速度を下げる / 上げる\nR  もう一度\nF  全画面\nT  投球の軌跡を表示 / 隠す\n動画をクリック  再生 / 停止\nA  今の位置に投球を追加\nDel  外す / 戻す\n1〜9  球種\nEnter  点線の候補の球種にする\nコース表の薄い緑の行  ボールの高さの候補(打者の膝〜胸を物差しにした推測)\nB  打者の左右\nホイール / + −  動画を拡大(ドラッグで移動、ダブルクリックか 0 で等倍)";
+const KEYS_EN = "Alt+← →  Previous / next pitch (PageUp / PageDown too)\nArrow keys  Pitch type (one-pitch view; previous / next pitch in the list view)\nSpace  Play / pause\n, .  Back / forward one frame\n< >  Slower / faster\nR  Replay\nF  Full screen\nT  Show / hide the ball track\nClick video  Play / pause\nA  Add a pitch here\nDel  Exclude / restore\n1〜9  Pitch type\nEnter  Accept the dashed suggestion\nB  Batter side\nWheel / + −  Zoom the video (drag to pan, double-click or 0 to reset)";
+const IKKYU = false;
+function viewHelp() {
+  $("#main").innerHTML = `<div class="panel helpdoc">${LANG === "en" ? `
+<div class="toc"><a href="#h-flow">Workflow</a><a href="#h-review">Review screen</a><a href="#h-keys">Keys</a><a href="#h-shoot">Filming tips</a>${IKKYU ? `<a href="#h-ikkyu">Ikkyu</a>` : ""}</div>
+<h2 id="h-flow">Workflow</h2>
+<ol>
+<li><b>Add videos</b>: in the video folder, make one folder per game (e.g. <code>2025_09_12_Opponent</code>) and put one video per inning in it. Put the inning in the file name (e.g. "1回") and it is read automatically.</li>
+<li><b>Analyze</b>: pick an inning under Analyze and press Analyze. With Auto-analyze on, new videos are analyzed one by one.</li>
+<li><b>Review</b>: open a result and enter pitch type and location for each pitch. Input is saved as you go.</li>
+<li><b>Export</b>: CSV saves pitch type and location for each pitch.</li>
+</ol>
+<h2 id="h-review">Review screen</h2>
+<h3>Video</h3>
+<p>Top left shows the pitch number and the speed and break estimated from the ball track. The bar at the bottom plays, steps frames, changes speed, shows the track and goes full screen. The thin bar above it zooms in on the current pitch (1 s before start to 3 s after release); the green line is the release. Scroll to zoom, drag to pan, double-click to reset.</p>
+<h3>Pitch strip</h3>
+<p>All pitches of the inning sit under the video. Arrow direction and color show the pitch type (its break). Click one to jump to it. The dots on the seek bar use the same colors.</p>
+<h3>Pitch type</h3>
+<p>The boxes around the ball follow the direction of break as seen from the catcher (mirrored for lefties). Click a box, drag the ball onto it, use the arrow keys or keys 1–9. A dashed box is a suggestion learned from pitches you have entered; Enter accepts it. Use <b>+</b> in an empty direction to add a type. Types that share a direction split their box.</p>
+<h3>Location</h3>
+<p>A 5×5 grid: the inner 3×3 (thick frame) is the strike zone, the outer ring is out of the zone. Seen from the catcher; the batter's side is inside. The pale green row is a height suggestion measured against the batter's knees and chest.</p>
+${IKKYU ? `<h3>Record offset</h3><p>If the record is offset (late start of filming, false detections), fix it with ◀ ▶ at the top right. Later pitches move with it.</p>` : ""}
+<h2 id="h-keys">Keys</h2>
+<table>${KEYS_EN.split("\n").map(l => { const m = l.match(/^(\S+(?: \S+)*?)\s{2,}(.*)$/); return m ? `<tr><td><kbd>${esc(m[1])}</kbd></td><td>${esc(m[2])}</td></tr>` : ""; }).join("")}</table>
+<h2 id="h-shoot">Filming tips</h2>
+<ul><li>Use a tripod in the same spot every game so speed and mechanics compare across games.</li>
+<li>Film at 60 fps for smaller speed errors (about ±7% at 30 fps).</li>
+<li>Zoom so the pitcher fills about a third of the frame for steadier mechanics numbers.</li></ul>
+${IKKYU ? `<h2 id="h-ikkyu">Ikkyu</h2><p>When analyzing, the game's pitch-by-pitch record is fetched from Ikkyu and checked against the detected pitch count. Batter, count and result are filled in for each pitch. Relief pitchers are handled separately.</p>` : ""}
+` : `
+<div class="toc"><a href="#h-flow">使い方の流れ</a><a href="#h-review">確認画面</a><a href="#h-keys">キー操作</a><a href="#h-shoot">撮り方のコツ</a>${IKKYU ? `<a href="#h-ikkyu">一球速報</a>` : ""}</div>
+<h2 id="h-flow">使い方の流れ</h2>
+<ol>
+<li><b>動画を置く</b>: 動画フォルダの中に、試合ごとのフォルダ(例: <code>2025_09_12_大工大</code>)を作り、イニングごとの動画を入れます。ファイル名に「1回」「1回裏」のようにイニングを入れると、自動で読み取ります。</li>
+<li><b>解析</b>: 「解析」でイニングを選び、「解析する」を押します。「自動で解析」を入れておくと、新しく置いた動画を順に解析します。</li>
+<li><b>確認</b>: 結果一覧から開き、1球ずつ球種とコースを入れます。入力はすぐ保存されます。</li>
+<li><b>書き出し</b>: 「CSV 書き出し」で、1球ずつの球種とコースを CSV に保存します。</li>
+</ol>
+<h2 id="h-review">確認画面</h2>
+<h3>動画</h3>
+<p>左上に今の球の番号と、軌跡から求めた球速・曲がりの目安が出ます。下端のバーで再生・コマ送り・速度・軌跡・全画面を操作します。上の細いバーは今の球の前後(開始1秒前〜リリース3秒後)を拡大したもので、緑の線がリリースです。ホイールで拡大、ドラッグで移動、ダブルクリックで等倍に戻ります。</p>
+<h3>球の帯</h3>
+<p>動画の下に、イニングの球が並びます。矢印の向きと色が球種(変化の向き)を表し、押すとその球へ移ります。シークバーの点も同じ色です。</p>
+<h3>球種</h3>
+<p>ボールのまわりの箱が、捕手から見た変化の向きに並んでいます(左投手は左右が反転)。箱を押す、ボールを箱へドラッグする、矢印キー、1〜9 キーのどれでも選べます。点線の箱は、これまでに入れた球から学んだ候補で、Enter で決まります。空いた向きの <b>+</b> で球種を足せます。同じ向きの球種は箱が上下に分かれます。</p>
+<h3>コース</h3>
+<p>5×5 のマスで、太枠の内側(3×3)がストライクゾーン、外側の1周がボールゾーンです。捕手から見た向きで、打者の姿の側が内角です。薄い緑の行は、打者の膝〜胸を物差しにした高さの候補です。</p>
+${IKKYU ? `<h3>記録とのずれ</h3><p>撮り始めが遅れた、誤検出があったなどで記録とずれたら、右上の ◀ ▶ で直します。後ろの球も一緒にずれます。</p>` : ""}
+<h2 id="h-keys">キー操作</h2>
+<table>${KEYS.split("\n").map(l => { const m = l.match(/^(\S+(?: \S+)*?)\s{2,}(.*)$/); return m ? `<tr><td><kbd>${esc(m[1])}</kbd></td><td>${esc(m[2])}</td></tr>` : ""; }).join("")}</table>
+<h2 id="h-shoot">撮り方のコツ</h2>
+<ul><li>三脚で固定し、毎試合同じ場所から撮ると、試合をまたいで球速や動作を比べられます。</li>
+<li>60fps で撮ると、球速の誤差が小さくなります(30fps で ±7% ほど)。</li>
+<li>投手が画面の3分の1くらいの大きさに写るように寄せると、投球動作の数字が安定します。</li></ul>
+${IKKYU ? `<h2 id="h-ikkyu">一球速報</h2><p>解析のときに、その試合・イニングの記録を一球速報から取り、検出した球数と照合します。打者・カウント・結果も1球ずつ入ります。継投した回は、投げた投手ごとに分けて扱います。</p>` : ""}
+`}</div>`;
+  $("#main").querySelectorAll(".toc a").forEach(a => a.onclick = e => { e.preventDefault(); $(a.getAttribute("href"))?.scrollIntoView({behavior: "smooth"}); });
+}
+
 function viewReview(id, st) {
   const res = st.result, job = st.job || {};
   const pathOf = {};
@@ -730,12 +961,14 @@ function viewReview(id, st) {
       <div class="cell"><span>検出</span><b id="n-det"></b></div>
       <div class="cell"><span>記録</span><b>${res.n_rec ?? "–"}</b></div>
       <div class="state" id="badge"></div>
+      <div class="acts"><button class="btn" id="csv">CSV 書き出し</button></div>
     </div>`;
   $("#main").innerHTML = `<div class="review">
     <div>
       ${res.hint ? `<div class="hint">${esc(res.hint)}</div>` : ""}
       ${(res.videos || []).filter(v => v.warning).map(v => `<div class="hint">${esc(v.video)}: ${esc(v.warning)}</div>`).join("")}
       <div class="stage" id="stage"><video id="vid" preload="auto" playsinline></video><svg class="trail" id="trail" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="vbadge"><span id="vb-no"></span><span id="vb-kmh"></span></div>
         <button class="zreset" id="zreset" title="等倍に戻す (0 / ダブルクリック)" hidden></button>
         <div class="vctl" id="vctl">
           <div class="ftl" id="ftl" title="今の球の前後(クリック・ドラッグで移動)"><div class="fticks" id="fticks"></div><div class="frel" id="frel"></div><div class="fhead" id="fhead"></div></div>
@@ -757,21 +990,20 @@ function viewReview(id, st) {
             ${help(KEYS)}
           </div>
         </div></div>
-      <p class="small muted" id="vidnote"></p>
+      <div class="strip" id="strip" role="list" aria-label="球の一覧"></div>
+      <p class="small muted" id="vidnote" style="padding:0 16px"></p>
       <div class="below" id="below"></div>
     </div>
     <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
         <label class="sw" id="mode"><input type="checkbox" role="switch"><span class="track"></span>一球毎</label>
-        <span class="muted small" id="saved" style="margin-left:auto;margin-right:10px"></span>
-        <button class="btn primary" id="csv">CSV 書き出し</button>
+        <span class="muted small" id="saved" style="margin-left:auto"></span>
       </div>
       <details id="typebox" class="small" style="margin-bottom:8px"><summary>設定</summary>
         <label style="display:block;margin-top:8px"><input type="checkbox" id="c-auto"> コースを入れたら次の球へ</label>
         <div style="margin-top:8px">投手 <span class="seg" id="throws">${["右", "左"].map(h => `<button data-t="${h}">${h}投</button>`).join("")}</span></div>
-        <div style="margin-top:8px">表示 <span class="seg" id="padstyle"><button data-ps="box">ボックス</button><button data-ps="block">ブロック</button></span></div>
         <div id="typechips" style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0"></div>
-        <div style="display:flex;gap:6px"><input class="inp" id="newtype" placeholder="球種名" style="flex:1"><button class="btn" id="addtype">追加</button><span style="align-self:center">${help("先頭9つがキー 1〜9。向きは右投手を捕手から見たもの")}</span></div>
+        <div style="display:flex;gap:6px"><input class="inp" id="newtype" placeholder="球種名" style="flex:1"><button class="btn" id="addtype">追加</button><span style="align-self:center">${help("先頭9つがキー 1〜9。向きは右投手を捕手から見たもの。確認画面の箱の + からも足せます")}</span></div>
       </details>
       <datalist id="types"></datalist>
       <div class="list" id="list"></div>
@@ -895,7 +1127,7 @@ function viewReview(id, st) {
     const d = vid.duration, name = P[cur]?.name;
     $("#dur").textContent = d ? fmtT(d) : "–";
     $("#tlmarks").innerHTML = d ? P.map((p, i) => p.name !== name || p.del ? "" :
-      `<i class="${i === cur ? "cur" : ""}" style="left:${(p.t / d * 100).toFixed(3)}%" data-ti="${i}"></i>`).join("") : "";
+      `<i class="${i === cur ? "cur" : ""}" style="left:${(p.t / d * 100).toFixed(3)}%;${p.type ? "background:" + typeColor(p.type) : ""}" data-ti="${i}"></i>`).join("") : "";
     tick();
   };
   vid.ontimeupdate = tick;
@@ -925,7 +1157,7 @@ function viewReview(id, st) {
     layout();
     const go = () => { vid.currentTime = p.start; vid.playbackRate = RATE; if (play) vid.play().catch(() => {}); };
     if (vid.readyState >= 1) go(); else vid.addEventListener("loadedmetadata", go, {once: true});
-    if (render) draw(); else $("#list").querySelectorAll(".pitch").forEach(el => el.classList.toggle("cur", +el.dataset.i === cur));
+    if (render) draw(); else { $("#list").querySelectorAll(".pitch").forEach(el => el.classList.toggle("cur", +el.dataset.i === cur)); drawStrip(); }
     drawMarks(); drawFine();
     $("#list").querySelector(".pitch.cur")?.scrollIntoView({block: "nearest"});
   };
@@ -958,63 +1190,78 @@ function viewReview(id, st) {
     $("#badge").innerHTML = res.n_rec == null ? "" : m ? `<span class="lamp on"><i></i>一致</span>` : `<span class="lamp off"><i></i>${d > 0 ? d + " 球多い" : -d + " 球少ない"}</span>`;
     $("#mode input").checked = mode === "single";
   };
-  const draw = () => { $("#main .review")?.classList.toggle("single", mode === "single"); mode === "single" ? drawCard() : drawList(); };
+  const drawStrip = () => {
+    let n = 0;
+    $("#strip").innerHTML = P.map((p, i) => { const no = p.del ? "–" : ++n, d = parseDir(DIRS[p.type]), col = typeColor(p.type);
+      return `<button role="listitem" data-si="${i}" class="${i === cur ? "cur" : ""} ${p.del ? "del" : ""}" title="${no}球目 ${esc(p.type || "")}"><span class="n">${no}</span>${
+        !p.type ? `<span class="none">・</span>` : d ? arrowSvg(screenAng(d.dir, thrOf(i)), col) : `<i class="dot" style="background:${col}"></i>`}<span class="c">${esc(typeCode(p.type))}</span></button>`; }).join("");
+    $("#strip").querySelectorAll("[data-si]").forEach(b => b.onclick = () => seek(+b.dataset.si));
+    const c = $("#strip .cur"); if (c) { const s = $("#strip"), l = c.offsetLeft - s.offsetLeft; if (l < s.scrollLeft || l + c.offsetWidth > s.scrollLeft + s.clientWidth) s.scrollLeft = l - s.clientWidth / 2; }
+    const p = P[cur];
+    $("#vb-no").textContent = p ? (p.del ? "外した球" : `${noOf(cur)} / ${alive().length}`) : "";
+    const sg = p && sugOf(p);
+    $("#vb-kmh").textContent = sg ? `${Math.round(sg.kmh)} km/h ・ 曲がり ${Math.round(sg.bend * 100)}` : "";
+    $("#vb-kmh").title = "軌跡から求めた目安。球速は30fpsの動画で ±7% ほどずれる。曲がりは直線から下へそれる量(大きいほどよく曲がって落ちる)";
+  };
+  const thrOf = () => THROWS;
+  const draw = () => { $("#main .review")?.classList.toggle("single", mode === "single"); mode === "single" ? drawCard() : drawList(); drawStrip(); };
   const noOf = i => P[i].del ? null : P.slice(0, i + 1).filter(p => !p.del).length;
   const drawCard = () => {
     drawSummary();
     if (!P.length) { $("#list").innerHTML = `<div class="empty">投球なし</div>`; return; }
     const i = cur, p = P[i], bat = batOf(i), co = courseOf(p.cell, bat), inL = bat !== "左";
-    const zone = Array.from({length: 25}, (_, k) => { const r = Math.floor(k / 5), c = k % 5, x = courseOf(k, bat), s = r >= 1 && r <= 3 && c >= 1 && c <= 3;
-      return `<i data-z="${k}" tabindex="${(p.cell ?? 12) === k ? 0 : -1}" role="button" title="${x.ball} ${x.label}" class="${s ? "s" : ""} ${p.cell === k ? "on" : ""} ${sugRow(p) === r ? "sr" : ""}">${s ? (r - 1) * 3 + c : ""}</i>`; }).join("");
+    const zone = Array.from({length: 25}, (_, k) => { const r = Math.floor(k / 5), cc = k % 5, x = courseOf(k, bat), s = r >= 1 && r <= 3 && cc >= 1 && cc <= 3;
+      return `<i data-z="${k}" tabindex="${(p.cell ?? 12) === k ? 0 : -1}" role="button" title="${x.ball} ${x.label}" class="${s ? "s" : ""} ${p.cell === k ? "on" : ""} ${sugRow(p) === r ? "sr" : ""}">${s ? (r - 1) * 3 + cc : ""}</i>`; }).join("");
     const custom = p.type && !TYPES.includes(p.type);
     $("#list").innerHTML = `<div class="card">
-      <div class="head">
-        <button class="btn nav" data-go="-1" ${i ? "" : "disabled"} title="前の球 (Alt+←)">◀</button>
-        <div class="count">${p.del ? `<span class="badge">外した球</span>` : `<b>${noOf(i)}</b><span class="of"> / ${alive().length}</span>`}
-          <div class="small muted">${(+p.t).toFixed(1)} 秒${metrics(p)} ${p.added ? `<span class="added">追加</span>` : ""}</div></div>
-        <button class="btn nav" data-go="1" ${i < P.length - 1 ? "" : "disabled"} title="次の球 (Alt+→)">▶</button>
+      <div class="bhead">
+        <div><div class="bname">${p.del ? "外した球" : `${noOf(i)}<span class="muted" style="font-weight:400"> / ${alive().length}</span>`}</div>
+          <div class="bsub"><span>${(+p.t).toFixed(1)} 秒</span>${p.added ? `<span class="added">追加</span>` : ""}</div></div>
+        <span class="recpos"><button data-go="-1" ${i ? "" : "disabled"} title="前の球 (Alt+←)" aria-label="前の球">◀</button><button data-go="1" ${i < P.length - 1 ? "" : "disabled"} title="次の球 (Alt+→)" aria-label="次の球">▶</button></span>
       </div>
-      <div class="padwrap">${padSvg(p.type, THROWS, sugType(p))}<span class="padhelp">${help("球種は捕手から見た変化の向き。ボールを球種へドラッグしても選べます\n矢印キーでその向きの球種(↓→ のように同時押しで斜め。もう一度押すと隣へ)\n1〜9 キーでも選べます\nコースも捕手から見た向き。太枠の内側がストライク")}</span></div>
-      ${TYPES.some(t => !parseDir(DIRS[t])) ? `<div class="chips">${TYPES.map((t, k) => parseDir(DIRS[t]) ? "" : `<button class="chip ${p.type === t ? "on" : sugType(p) === t ? "sug" : ""}" data-type="${esc(t)}">${k < 9 ? `<small>${k + 1}</small>` : ""}${esc(t)}</button>`).join("")}</div>` : ""}
-      <div class="cinfo">
-        <span class="seg">${["右", "左"].map(b => `<button data-bat2="${b}" class="${bat === b ? "on" : ""}">${b}打</button>`).join("")}</span>
-        ${help("前の球の設定を引き継ぎます(B キーで切替)")}
-        <span class="batter">${esc(abName(i))}</span>
-        <span class="clabel">${co.label ? `${esc(co.label)} <small>${co.ball}</small>` : ""}</span>
-      </div>
+      <div class="lab">球種 ${help("捕手から見た変化の向きに並んでいます。ボールを箱へドラッグしても選べます\n矢印キーでその向きの球種(↓→ のように同時押しで斜め。もう一度押すと隣へ)\n1〜9 キーでも選べます。点線は候補(Enter で決定)\n空いた向きの + で球種を足せます")}</div>
+      ${typeGrid(p.type, thrOf(i), sugType(p))}
+      ${TYPES.some(t => !parseDir(DIRS[t])) ? `<div class="chips" style="margin-top:6px">${TYPES.map((t, k) => parseDir(DIRS[t]) ? "" : `<button class="chip ${p.type === t ? "on" : sugType(p) === t ? "sug" : ""}" data-type="${esc(t)}">${k < 9 ? `<small>${k + 1}</small>` : ""}${esc(t)}</button>`).join("")}</div>` : ""}
+      <div class="lab">コース <span class="seg sm">${["右", "左"].map(b => `<button data-bat2="${b}" class="${bat === b ? "on" : ""}">${b}打</button>`).join("")}</span>
+        ${help("打者の左右は前の球の設定を引き継ぎます(B キーで切替)\nコースは捕手から見た向き。太枠の内側がストライク、薄い緑の行は高さの候補")}
+        <span class="clabel">${co.label ? `${esc(co.label)}<small>${co.ball}</small>` : ""}</span></div>
       <div class="zonewrap"><div class="bslot">${inL ? batterSvg(bat, 258) : ""}</div><div class="bigzone">${zone}</div><div class="bslot">${inL ? "" : batterSvg(bat, 258)}</div></div>
-      <div class="cfoot">
-        <input class="inp" id="c-type" list="types" placeholder="その他の球種" value="${custom ? esc(p.type) : ""}" style="width:140px;padding:4px 10px">
-        <span style="flex:1"></span>
-        <button class="btn" id="c-del" title="誤検出として外す (Del)">${p.del ? "戻す" : "外す"}</button>
-      </div></div>`;
+      <div class="cfoot"><span></span>
+        <span style="display:flex;gap:8px"><input class="inp" id="c-type" list="types" placeholder="その他の球種" value="${custom ? esc(p.type) : ""}" style="width:130px">
+        <button class="btn" id="c-del" title="誤検出として外す (Del)">${p.del ? "戻す" : "この球を除外"}</button></span></div></div>`;
     const L = $("#list"), B = L;
-    L.querySelectorAll("[data-go]").forEach(b => b.onclick = () => seek(cur + +b.dataset.go));
-    L.querySelectorAll("[data-type]").forEach(b => b.onclick = e => { e.stopPropagation(); p.type = p.type === b.dataset.type ? "" : b.dataset.type; save(); drawCard(); });
-    // 真ん中のボールを球種の方へドラッグして離すと選ぶ
-    const svg = L.querySelector(".pad"), bg = svg?.querySelector(".ballg");
-    if (bg) bg.onpointerdown = e => {
-      e.preventDefault(); bg.setPointerCapture(e.pointerId);
-      const inv = svg.getScreenCTM().inverse();
+    L.querySelectorAll("[data-type]").forEach(b => b.onclick = e => { e.stopPropagation(); p.type = p.type === b.dataset.type ? "" : b.dataset.type; save(); draw(); });
+    // 空いた向きの + : その向きに球種を足して、この球に選ぶ
+    L.querySelectorAll("[data-free]").forEach(b => b.onclick = () => {
+      const inp = document.createElement("input"); inp.className = "free"; inp.placeholder = "球種名"; b.replaceWith(inp); inp.focus();
+      const done = ok => { const t = inp.value.trim(); inp.onblur = null;
+        if (ok && t) { if (!TYPES.includes(t)) TYPES.push(t); saveTypes(); DIRS[t] = b.dataset.free; saveDirs(); p.type = t; save(); drawTypes(); }
+        draw(); };
+      inp.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) done(true); else if (e.key === "Escape") { e.stopPropagation(); done(false); } };
+      inp.onblur = () => done(true);
+    });
+    // 真ん中のボールを球種の箱へドラッグして離すと選ぶ
+    const ballEl = L.querySelector(".tgrid .ball span");
+    if (ballEl) ballEl.onpointerdown = e => {
+      e.preventDefault(); ballEl.setPointerCapture(e.pointerId);
+      const gh = document.createElement("div"); gh.className = "ballghost"; document.body.appendChild(gh);
       let hot = null;
-      bg.onpointermove = ev => {
-        const q = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(inv), r = Math.hypot(q.x, q.y), k = Math.min(1, 34 / (r || 1));
-        bg.setAttribute("transform", `translate(${(q.x * k).toFixed(1)} ${(q.y * k).toFixed(1)})`);
-        hot = r > 20 ? pickByAngle(Math.atan2(q.y, q.x) * 180 / Math.PI, null, THROWS, false) : null;
-        svg.querySelectorAll(".arw").forEach(g => g.classList.toggle("hot", !!hot && !!g.querySelector(`text[data-type="${CSS.escape(hot)}"]`)));
-        svg.querySelectorAll(".bx").forEach(g => g.classList.toggle("hot", !!hot && g.dataset.type === hot));
-      };
-      bg.onpointerup = bg.onpointercancel = () => {
-        bg.onpointermove = bg.onpointerup = bg.onpointercancel = null;
-        if (hot) { p.type = hot; save(); }
-        drawCard();
+      const move = ev => { gh.style.left = ev.clientX + "px"; gh.style.top = ev.clientY + "px";
+        const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".tgrid .tb");
+        if (hot !== el) { hot?.classList.remove("hot"); hot = el || null; hot?.classList.add("hot"); } };
+      move(e); ballEl.onpointermove = move;
+      ballEl.onpointerup = ballEl.onpointercancel = () => {
+        ballEl.onpointermove = ballEl.onpointerup = ballEl.onpointercancel = null; gh.remove();
+        if (hot) { p.type = hot.dataset.type; save(); }
+        draw();
       };
     };
-    $("#c-type").onchange = e => { p.type = e.target.value.trim(); if (addType(p.type)) drawTypes(); save(); drawCard(); };
-    B.querySelectorAll("[data-bat2]").forEach(b => b.onclick = () => { p.bat = b.dataset.bat2; save(); drawCard(); });
+    $("#c-type").onchange = e => { p.type = e.target.value.trim(); if (addType(p.type)) drawTypes(); save(); draw(); };
+    B.querySelectorAll("[data-bat2]").forEach(b => b.onclick = () => { p.bat = b.dataset.bat2; save(); draw(); });
     B.querySelectorAll(".bigzone i").forEach(z => z.onclick = () => { const k = +z.dataset.z; p.cell = p.cell === k ? null : k; save();
       if (autoNext && p.cell != null && cur < P.length - 1) seek(cur + 1); else drawCard(); });
-    $("#c-del").onclick = () => { p.del = !p.del; save(); drawCard(); };
+    $("#c-del").onclick = () => { p.del = !p.del; save(); draw(); };
+    L.querySelectorAll("[data-go]").forEach(b => b.onclick = () => seek(cur + +b.dataset.go));
   };
   const drawList = () => {
     $("#below").innerHTML = "";
@@ -1039,7 +1286,7 @@ function viewReview(id, st) {
     $("#list").querySelectorAll(".pitch").forEach(el => {
       const i = +el.dataset.i;
       el.onclick = e => { if (e.target.closest("input,.zone,button")) return; seek(i); };
-      el.querySelector("input").oninput = e => { P[i].type = e.target.value; save(); };
+      el.querySelector("input").oninput = e => { P[i].type = e.target.value; save(); drawStrip(); };
       el.querySelector("input").onchange = e => { if (addType(e.target.value)) drawTypes(); };
       el.querySelector("[data-bat]").onclick = () => { P[i].bat = batOf(i) === "右" ? "左" : "右"; save(); drawList(); };
       el.querySelector("input").onfocus = () => { if (cur !== i) seek(i, false, false); };
@@ -1174,9 +1421,6 @@ function viewReview(id, st) {
   const drawThrows = () => $("#throws").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.t === THROWS));
   $("#throws").querySelectorAll("button").forEach(b => b.onclick = () => { THROWS = b.dataset.t; drawThrows(); save(); draw(); });
   drawThrows();
-  const drawPadStyle = () => $("#padstyle").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.ps === PAD_STYLE));
-  $("#padstyle").querySelectorAll("button").forEach(b => b.onclick = () => { PAD_STYLE = b.dataset.ps; localStorage.setItem("pitchcut.padstyle", PAD_STYLE); drawPadStyle(); draw(); });
-  drawPadStyle();
   $("#c-auto").checked = autoNext;
   $("#c-auto").onchange = e => { autoNext = e.target.checked; localStorage.setItem("pitchcut.autonext", autoNext ? "1" : "0"); e.target.blur(); };
   $("#addtype").onclick = () => { if (addType($("#newtype").value)) { $("#newtype").value = ""; drawTypes(); } };
