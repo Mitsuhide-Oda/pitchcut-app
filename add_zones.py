@@ -1,11 +1,9 @@
 """軌跡のある球に、コースの高さ(打者の体に対するボールの高さ)を後から足す。python add_zones.py [結果フォルダ...]"""
 import glob, json, os, sys, time
 sys.stdout.reconfigure(encoding="utf-8")
-import balltrack, pitchcut
-from rtmlib import Body
+import balltrack, mechanics
 DATA = os.path.join(os.environ["LOCALAPPDATA"], "pitchcut-private" if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ikkyu.py")) else "pitchcut")
-det, pose = pitchcut.model_paths()
-body = Body(det=det, det_input_size=(416, 416), pose=pose, pose_input_size=(192, 256), mode="lightweight", backend="onnxruntime", device="cpu")
+body = mechanics.make_body()   # GPU があれば GPU で(だめなら CPU)
 for d in sys.argv[1:] or sorted(glob.glob(os.path.join(DATA, "runs", "*"))):
     f = os.path.join(d, "result.json")
     if not os.path.exists(f): continue

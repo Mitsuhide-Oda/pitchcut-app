@@ -511,6 +511,8 @@ def main(argv=None):
     pitches, vinfo, t_start = [], [], time.time()
     for vi, video in enumerate(a.video):
         name = os.path.basename(video)
+        if [os.path.basename(x) for x in a.video].count(name) > 1:   # 別のフォルダに同じ名前の動画があっても、球と動画を取り違えないように
+            name = f"{vi + 1}_{name}"
         log(f"[{vi + 1}/{len(a.video)}] {name}")
         proxy = f"proxy_{vi}.mp4"
         proxy_done = start_proxy(video, os.path.join(a.out, proxy))   # 解析と並行して作る

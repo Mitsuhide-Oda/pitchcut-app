@@ -121,6 +121,9 @@ def write_json(path, obj, **kw):
     os.replace(tmp, path)
 
 
+ACTIVE = [0]   # 処理中の POST の数
+
+
 def kill_tree(proc):
     """解析のプロセスを、確認用動画を作っている ffmpeg などの子プロセスごと止める"""
     if proc.poll() is not None:
@@ -409,6 +412,13 @@ class H(BaseHTTPRequestHandler):
             self.send_json({"error": f"{type(e).__name__}: {e}"}, 500)
 
     def do_POST(self):
+        ACTIVE[0] += 1   # 閉じるときに、届いている保存を書き終えるまで待つため
+        try:
+            self.handle_post()
+        finally:
+            ACTIVE[0] -= 1
+
+    def handle_post(self):
         u = urllib.parse.urlparse(self.path)
         if not self.host_ok() or self.headers.get("Origin") not in (None, f"http://127.0.0.1:{self.server.server_port}",
                                               f"http://localhost:{self.server.server_port}"):
@@ -531,6 +541,9 @@ def open_window(url):
     except Exception:
         WINDOW = None
         return False
+    t = time.time()
+    while ACTIVE[0] and time.time() - t < 5:   # 閉じる直前に送られた保存を書き終えてから終わる
+        time.sleep(0.05)
     for j in running_jobs():
         kill_tree(j["proc"])
     return True
