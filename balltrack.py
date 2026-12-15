@@ -188,7 +188,12 @@ DROP_MIN = 0.06   # 画面の下へ落ちる量(線の長さ比)。None なら�
 UP_MAX = 0.09     # 追い始めの点が、マウンド→打者の線より上にあってよい量(線の長さ比)
 DENS_MIN, SMOOTH_RES = 0.7, 0.012   # 線の点が見つかったコマの割合の下限、smooth_ok の放物線からのずれの上限
 
-def real_pitch(tr, L, skip=None, drop=DROP_MIN):
+# 上の条件で取れなかった球だけに使う、ゆるい条件: 追い始めと途切れる位置を広げ、端の外れた点を TRIM 個まで切り落とす。
+# そのかわり点の数と、見つかったコマの割合はきつくする。なめらかさの条件は変えない
+PART_START, PART_END, PART_PTS, PART_DENS, TRIM = 0.4, 0.55, 9, 0.8, 3
+ZONE_END = 0.7   # 打者までこの割合より手前で途切れた線からは、コースの高さを出さない(延ばすと1段以上ずれることがある)
+
+def real_pitch(tr, L, skip=None, drop=DROP_MIN, dens=None):
     """本物の投球らしいか。(1) ほとんどのコマで見つかっている(ちらつきを拾った線は飛び飛び)
     (2) 手を離れてから打者まで、画面の下へ落ちる(フェンス沿いのちらつきは横に流れるだけ)。落ち方は線全体を放物線で当てはめて測る"""
     k = np.array([q[0] for q in tr], float); x = np.array([q[1] for q in tr], float); y = np.array([q[2] for q in tr], float)
@@ -198,7 +203,7 @@ def real_pitch(tr, L, skip=None, drop=DROP_MIN):
         px, py = np.interp(miss, k, x).astype(int), np.interp(miss, k, y).astype(int)
         ok = (px >= 0) & (py >= 0) & (px < skip.shape[1]) & (py < skip.shape[0])
         span_k -= int(np.sum(skip[py[ok], px[ok]] > 0))
-    if len(tr) / span_k < DENS_MIN: return False
+    if len(tr) / span_k < (dens or DENS_MIN): return False
     # (3) 放物線にきっちり乗り、1コマごとの進みがなめらかに変わる(ちらつきの線はがたつく)
     span = np.hypot(x[-1] - x[0], y[-1] - y[0])
     res = max(np.sqrt(np.mean((np.polyval(np.polyfit(k, a, 2), k) - a) ** 2)) for a in (x, y)) / span
@@ -208,7 +213,7 @@ def real_pitch(tr, L, skip=None, drop=DROP_MIN):
     fit = np.polyval(np.polyfit(k, y, 2), [k[0], k[-1]])
     return (fit[1] - fit[0]) / L >= drop
 
-def link2(C, mound, home, skip=None, up=UP_MAX, drop=DROP_MIN):
+def link2(C, mound, home, skip=None, up=UP_MAX, drop=DROP_MIN, part=False):
     """マウンド近くから始まり、ホームへ向かってほぼ同じ速さで進む点列。次のコマの位置を予測して、その近くの点だけを取る"""
     v = home - mound; L = np.linalg.norm(v)
     if L < 50: return []
@@ -217,6 +222,14 @@ def link2(C, mound, home, skip=None, up=UP_MAX, drop=DROP_MIN):
     n = np.array([f[1], -f[0]]); n = n if n[1] < 0 else -n   # 線に直角で、画面の上を向く向き
     A = [np.array(c, float).reshape(-1, 2) for c in C]
     best = []
+    def trimmed(tr):
+        """端の外れた点を切り落とすと本物の投球らしくなるなら、切った線。だめなら []"""
+        for a, b in sorted(((a, b) for a in range(TRIM + 1) for b in range(TRIM + 1)), key=sum):
+            q = tr[a:len(tr) - b]
+            if len(q) < PART_PTS or len(q) <= len(best): continue
+            s0, e = np.array(q[0][1:]) - mound, np.array(q[-1][1:]) - mound
+            if s0 @ f <= PART_START * L and e @ f >= PART_END * L and side(e) <= 0.10 * L and real_pitch(q, L, skip, drop, PART_DENS) and smooth_ok(q): return q
+        return []
     for k in range(len(A) - 3):
         for p0 in A[k]:
             q0 = p0 - mound
@@ -245,6 +258,8 @@ def link2(C, mound, home, skip=None, up=UP_MAX, drop=DROP_MIN):
                         P = np.clip(pred.astype(int), 0, [skip.shape[1] - 1, skip.shape[0] - 1]) if skip is not None else None
                         if P is not None and skip[P[1], P[0]] and hidden < 4: hidden += 1; continue   # ラインに重なって見えないコマは数えない
                         gap += 1
+                    if part:
+                        best = trimmed(tr) or best; continue
                     e = np.array(tr[-1][1:]) - mound   # 本物の投球は打者の近くまで来る。途中で消える線や、打者の上下へそれる線は別のもの
                     s0 = np.array(tr[0][1:]) - mound   # 途中からしか追えていない線は、遠近のせいで球速がずれる
                     if len(tr) > len(best) and len(tr) >= MIN_PTS and s0 @ f <= START_MAX * L and e @ f >= 0.8 * L and side(e) <= 0.10 * L and real_pitch(tr, L, skip, drop) and smooth_ok(tr): best = tr
@@ -270,9 +285,27 @@ def mound_at(ms, t):
     return ms[mound_index(ms, t)]
 
 
-def track_pitches(video, times, rotate, mounds, log=None):
+def speed(tr, mound, home, fps):
+    """線 → (球速の目安か None, 始まりの位置, 終わりの位置)。位置はマウンド→打者の割合。
+    途中で途切れた線は、放物線で打者の近くまで延ばしてから測る(そのまま測ると遠近のせいで 6〜14km/h 遅く出る。延ばせば 2〜3km/h)。
+    追い始めが遅い線は、延ばしても 17km/h 前後ずれることがあるので球速を出さない"""
+    v = home - mound; L2 = v @ v
+    k = np.array([q[0] for q in tr], float); s = (np.array([q[1:] for q in tr], float) - mound) @ v / L2
+    s0, s1 = float(s[0]), float(s[-1])
+    if s0 > START_MAX or k[-1] <= k[0]: return None, s0, s1
+    end, ke = s1, k[-1]
+    if s1 < 0.8:
+        c = np.polyfit(k - k[0], s, 2); g = np.arange(k[-1] - k[0], k[-1] - k[0] + fps * 0.6, 0.02); hit = np.nonzero(np.polyval(c, g) >= 0.95)[0]
+        if not len(hit): return None, s0, s1
+        end, ke = 0.95, k[0] + g[hit[0]]
+    return round((end - s0) * MOUND_HOME_M / ((ke - k[0]) / fps) * 3.6), s0, s1
+
+
+def track_pitches(video, times, rotate, mounds, log=None, known=()):
     """times: リリース時刻(秒)の列。mounds: 区間ごとのマウンド位置(mounds_of)。返り値: 各球について None か
-    {'pts': [[秒, x, y], ...](x, y は回転後の画面に対する 0〜1), 'release': 秒, 'kmh': 球速の目安}"""
+    {'pts': [[秒, x, y], ...](x, y は回転後の画面に対する 0〜1), 'release': 秒, 'kmh': 球速の目安}。
+    途中までしか追えていない線には 'part': True と 'span': [始まり, 終わり] が付き、追い始めが遅ければ release と kmh は None。
+    known: 一部の球だけ取り直すときの、ほかの球で分かっている打者の位置 [(秒, [x, y])](x, y は 0〜1)"""
     if not mounds: return [None] * len(times)
     size = probe(video)
     fps = size[2]
@@ -299,7 +332,9 @@ def track_pitches(video, times, rotate, mounds, log=None):
     # 打者の位置は区間ごとにほぼ同じなので、外れたものは中央値で置き換える
     hmed = {}
     for mi in {d[4] for d in data if d}:
-        hmed[mi] = np.median([d[2] for d in data if d and d[4] == mi], axis=0)
+        hh, ww = next(d[1] for d in data if d)[1:]
+        ok = [np.array(h) * (ww, hh) for t, h in known if mound_index(mounds, t) == mi]
+        hmed[mi] = np.median(ok or [d[2] for d in data if d and d[4] == mi], axis=0)
     out = []
     for d in data:
         if not d: out.append(None); continue
@@ -311,17 +346,19 @@ def track_pitches(video, times, rotate, mounds, log=None):
         C1, C2 = quiet(C[0], (H, W)), C[1]
         # (2つの点を合わせて1回で探す方法も試したが、3球しか増えず、うち2球は 149・157km/h だったので入れていない)
         tr = max(link2(C1, m, home, LM), link2(C2, m, home, LM, 0.25, None), key=len)
+        part = not tr
+        if part: tr = max(link2(C1, m, home, LM, part=True), link2(C2, m, home, LM, 0.25, None, part=True), key=len)
         if not tr: out.append(None); continue
         t0 = max(t - pre, 0)
         pts = [[round(t0 + k / fps, 3), round(x / W, 4), round(y / H, 4)] for k, x, y in tr]
-        f = (home - m) / np.linalg.norm(home - m)
-        frac = ((np.array(tr[-1][1:]) - np.array(tr[0][1:])) @ f) / np.linalg.norm(home - m)
-        dt = (tr[-1][0] - tr[0][0]) / fps
-        kmh = round(frac * MOUND_HOME_M / dt * 3.6) if dt > 0 else None
-        if not (kmh and 60 <= kmh <= 165):   # 投球ではありえない速さ: 別のものを拾っている
+        kmh, s0, s1 = speed(tr, m, home, fps)
+        late = s0 > START_MAX
+        if not late and not (kmh and 60 <= kmh <= 165):   # 投球ではありえない速さ: 別のものを拾っている
             out.append(None); continue
-        out.append({"pts": pts, "release": round(pts[0][0] - 1 / fps, 2), "kmh": kmh,
-                    "home": [round(float(home[0] / W), 4), round(float(home[1] / H), 4)]})
+        x = {"pts": pts, "release": None if late else round(pts[0][0] - 1 / fps, 2), "kmh": kmh,
+             "home": [round(float(home[0] / W), 4), round(float(home[1] / H), 4)]}
+        if part and (late or s1 < 0.8): x.update(part=True, span=[round(s0, 2), round(s1, 2)])
+        out.append(x)
     return out
 
 
@@ -340,7 +377,7 @@ def batter_body(video, track, rotate, body, size=None):
     """ボールが打者の所に来たコマで打者の膝・腰・肩の高さを取り、球の高さを打者の体に対する割合で返す。
     返り値 {"z": 膝=0・(肩と腰の中間)=1 の高さ, "t": 秒} か None"""
     pts = np.array(track["pts"], float)
-    if len(pts) < 5: return None
+    if len(pts) < 5 or track.get("span", [0, 1])[1] < ZONE_END: return None
     size = size or probe(video)
     W, H = (size[1], size[0]) if rotate in ("ccw", "cw") else (size[0], size[1])
     hx, hy = track["home"][0] * W, track["home"][1] * H

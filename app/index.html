@@ -1075,7 +1075,10 @@ function viewReview(id, st) {
   const sugOf = p => SUG[p.name + "|" + (+p.t).toFixed(2)] || null;
   const sugRow = p => { const s = sugOf(p); return p.cell == null && s && s.row != null ? s.row : null; };
   const sugType = p => { const s = sugOf(p); return s && s.type && s.conf >= 0.5 && TYPES.includes(s.type) ? s.type : null; };
-  const metrics = p => { const s = sugOf(p); return s ? `<span class="kmh" title="軌跡から求めた目安。球速は30fpsの動画で ±7% ほどずれる。曲がりは直線から下へそれる量(大きいほどよく曲がって落ちる)">${Math.round(s.kmh)} km/h 曲がり ${Math.round(s.bend * 100)}</span>` : ""; };
+  // 途中までしか追えなかった球は、曲がりが出ない(追い始めが遅ければ球速も出ない)
+  const spd = p => { const g = sugOf(p), t = trk(p); if (g && g.kmh != null) return `${Math.round(g.kmh)} km/h 曲がり ${Math.round(g.bend * 100)}`; return t && t.kmh ? `約${t.kmh} km/h` : ""; };
+  const SPD_TIP = "軌跡から求めた目安。球速は30fpsの動画で ±7% ほどずれる。曲がりは直線から下へそれる量(大きいほどよく曲がって落ちる)。「約」は途中までの軌跡から求めた値";
+  const metrics = p => { const x = spd(p); return x ? `<span class="kmh" title="${SPD_TIP}">${x}</span>` : ""; };
   let P = st.review?.pitches || res.pitches.map(p => ({name: p.name, t: p.t, start: p.start ?? Math.max(+(p.t + .5 - lead).toFixed(1), 0), type: "", cell: null, del: false, added: false}));
   let cur = 0, saveT = null, dirty = false, gen = 0;
   let inflight = Promise.resolve();
@@ -1333,9 +1336,8 @@ function viewReview(id, st) {
     const c = $("#strip .cur"); if (c) { const s = $("#strip"), l = c.offsetLeft - s.offsetLeft; if (l < s.scrollLeft || l + c.offsetWidth > s.scrollLeft + s.clientWidth) s.scrollLeft = l - s.clientWidth / 2; }
     const p = P[cur];
     $("#vb-no").textContent = p ? (p.del ? "外した球" : `${noOf(cur)} / ${alive().length}`) : "";
-    const sg = p && sugOf(p);
-    $("#vb-kmh").textContent = sg ? `${Math.round(sg.kmh)} km/h ・ 曲がり ${Math.round(sg.bend * 100)}` : "";
-    $("#vb-kmh").title = "軌跡から求めた目安。球速は30fpsの動画で ±7% ほどずれる。曲がりは直線から下へそれる量(大きいほどよく曲がって落ちる)";
+    $("#vb-kmh").textContent = p ? spd(p) : "";
+    $("#vb-kmh").title = SPD_TIP;
   };
   const thrOf = () => THROWS;
   const draw = () => { $("#main .review")?.classList.toggle("single", mode === "single"); mode === "single" ? drawCard() : drawList(); drawStrip(); };

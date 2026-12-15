@@ -9,8 +9,9 @@ SCALE = (8.0, 0.03)   # 球速 8km/h と曲がり 0.03 を同じ重みに
 
 
 def features(track, w, h):
-    """軌跡 → (球速, 曲がり)。曲がりは、リリースからの直線(弦)に対して下へ曲がる量を、時間で正規化した2次の係数で表す"""
-    if not track or not track.get("kmh") or len(track.get("pts") or []) < 5:
+    """軌跡 → (球速, 曲がり)。曲がりは、リリースからの直線(弦)に対して下へ曲がる量を、時間で正規化した2次の係数で表す。
+    途中までしか追えていない軌跡(part)は、曲がりが小さめにずれるので使わない"""
+    if not track or track.get("part") or not track.get("kmh") or len(track.get("pts") or []) < 5:
         return None
     P = np.array(track["pts"], float)
     t = P[:, 0] - P[0, 0]

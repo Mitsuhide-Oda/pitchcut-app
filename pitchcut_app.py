@@ -342,8 +342,6 @@ def type_suggest(jid, st):
     try:
         import pitchtype
         feats = pitchtype.run_features(st["result"])
-        if not feats:
-            return {}
         pit = (st.get("job") or {}).get("pitcher") or ""
         out = pitchtype.suggest(pitchtype.examples(RUNS, pit), feats, jid)
         for k, row in pitchtype.suggest_rows(pitchtype.height_examples(RUNS, pit), st["result"], jid).items():
