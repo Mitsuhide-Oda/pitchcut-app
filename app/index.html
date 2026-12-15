@@ -1016,7 +1016,8 @@ ${IKKYU ? `<h3>Record offset</h3><p>If the record is offset (late start of filmi
 <p>Each pitch is sent as 10 columns (date, pitcher, inning, number, batter, type, location, strike/ball, video file, release time), added below the last row with a date in column A. An empty sheet gets a header row first. Sending the same pitch again overwrites the row it wrote before. Nobody without the passphrase can write.</p>
 <h2 id="h-shoot">Filming tips</h2>
 <ul><li>Use a tripod in the same spot every game so speed and mechanics compare across games.</li>
-<li>Film at 60 fps for smaller speed errors (about ±7% at 30 fps).</li>
+<li>Keep the pitcher, the batter and the catcher all inside the frame, with some margin.</li>
+<li>Film at 1080p, 60 fps for smaller speed errors (about ±7% at 30 fps). 4K gives no benefit.</li>
 <li>Zoom so the pitcher fills about a third of the frame for steadier mechanics numbers.</li></ul>
 ${IKKYU ? `<h2 id="h-ikkyu">Ikkyu</h2><p>When analyzing, the game's pitch-by-pitch record is fetched from Ikkyu and checked against the detected pitch count. Batter, count and result are filled in for each pitch. Relief pitchers are handled separately.</p>` : ""}
 ` : `
@@ -1051,7 +1052,9 @@ ${IKKYU ? `<h3>記録とのずれ</h3><p>撮り始めが遅れた、誤検出が
 <p>送るのは日付・投手・イニング・番号・打者・球種・コース・ストライク/ボール・動画ファイル名・リリース秒の10列で、シートの A 列に日付が入っている最後の行の下に足します。空のシートなら1行目に見出しを書きます。同じ球をもう一度送ると前に書いた行を上書きするので、直してから送り直せます。合言葉を知らない人からは書き込めません。</p>
 <h2 id="h-shoot">撮り方のコツ</h2>
 <ul><li>三脚で固定し、毎試合同じ場所から撮ると、試合をまたいで球速や動作を比べられます。</li>
-<li>60fps で撮ると、球速の誤差が小さくなります(30fps で ±7% ほど)。</li>
+<li>投手・打者・捕手の全員を、端に余裕を持って入れてください。打者が画面の端で切れると、軌跡が取れないことがあります。</li>
+<li>1080p・60fps で撮ると、球速の誤差が小さくなります(30fps で ±7% ほど)。4K にしても良くなりません。</li>
+<li>背景が土や暗い木の向きだと、軌跡が取れやすくなります。白い建物の前や逆光は苦手です。</li>
 <li>投手が画面の3分の1くらいの大きさに写るように寄せると、投球動作の数字が安定します。</li></ul>
 ${IKKYU ? `<h2 id="h-ikkyu">一球速報</h2><p>解析のときに、その試合・イニングの記録を一球速報から取り、検出した球数と照合します。打者・カウント・結果も1球ずつ入ります。継投した回は、投げた投手ごとに分けて扱います。</p>` : ""}
 `}</div>`;
