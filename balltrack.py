@@ -66,6 +66,33 @@ def cands(F, k, thr=12):
     return out
 
 
+def background(F):
+    """画素ごとの、ふだんの明るさ(中央値)と、揺れて明るくなる上限(90%点)"""
+    G = F[::2]
+    med, hi = np.percentile(G, [50, 90], axis=0)
+    return med.astype(np.float32), hi.astype(np.float32)
+
+
+def cands_bg(F, k, bg, thr=12):
+    """その場所の揺れの上限からとび抜けて明るい、動く小さな点。揺れる木や建物の前を通るボールを、葉のちらつきと分けて拾う"""
+    med, hi = bg
+    a, b, c = F[k - 1].astype(np.int16), F[k].astype(np.int16), F[k + 1].astype(np.int16)
+    d = np.minimum(np.abs(b - a), np.abs(b - c))
+    loc = cv2.medianBlur(F[k], 7).astype(np.int16)
+    m = ((b - hi > 12) & (b - med > 20) & (d > thr) & (b - loc > 14) & (b > 110)).astype(np.uint8)
+    n, lab, st, cen = cv2.connectedComponentsWithStats(m, 8)
+    big = cv2.dilate((d > thr).astype(np.uint8), np.ones((5, 5), np.uint8))
+    nb, lb, sb, _ = cv2.connectedComponentsWithStats(big, 8)
+    f = SC / 0.75; out = []
+    for i in range(1, n):
+        x, y, w, h, area = st[i]
+        if area < 2 or area > 60 * f * f or w > 14 * f or h > 14 * f: continue
+        j = lb[y, x]
+        if j and (sb[j][2] > 30 * f or sb[j][3] > 30 * f): continue
+        out.append((float(cen[i][0]), float(cen[i][1])))
+    return out
+
+
 def home_of(F, mound, k0):
     """打者のいる場所: 投球後(スイング)の動きが集まる所。マウンドのまわりと奥は除く"""
     e = np.zeros(F.shape[1:], np.float32)
@@ -161,7 +188,7 @@ DROP_MIN = 0.06   # 画面の下へ落ちる量(線の長さ比)。None なら�
 UP_MAX = 0.09     # 追い始めの点が、マウンド→打者の線より上にあってよい量(線の長さ比)
 DENS_MIN, SMOOTH_RES = 0.7, 0.012   # 線の点が見つかったコマの割合の下限、smooth_ok の放物線からのずれの上限
 
-def real_pitch(tr, L, skip=None):
+def real_pitch(tr, L, skip=None, drop=DROP_MIN):
     """本物の投球らしいか。(1) ほとんどのコマで見つかっている(ちらつきを拾った線は飛び飛び)
     (2) 手を離れてから打者まで、画面の下へ落ちる(フェンス沿いのちらつきは横に流れるだけ)。落ち方は線全体を放物線で当てはめて測る"""
     k = np.array([q[0] for q in tr], float); x = np.array([q[1] for q in tr], float); y = np.array([q[2] for q in tr], float)
@@ -177,11 +204,11 @@ def real_pitch(tr, L, skip=None):
     res = max(np.sqrt(np.mean((np.polyval(np.polyfit(k, a, 2), k) - a) ** 2)) for a in (x, y)) / span
     d = np.hypot(np.diff(x), np.diff(y)) / np.diff(k)
     if res > RES_MAX or np.std(np.diff(d)) / np.mean(d) > JERK_MAX: return False
-    if DROP_MIN is None: return True
+    if drop is None: return True
     fit = np.polyval(np.polyfit(k, y, 2), [k[0], k[-1]])
-    return (fit[1] - fit[0]) / L >= DROP_MIN
+    return (fit[1] - fit[0]) / L >= drop
 
-def link2(C, mound, home, skip=None):
+def link2(C, mound, home, skip=None, up=UP_MAX, drop=DROP_MIN):
     """マウンド近くから始まり、ホームへ向かってほぼ同じ速さで進む点列。次のコマの位置を予測して、その近くの点だけを取る"""
     v = home - mound; L = np.linalg.norm(v)
     if L < 50: return []
@@ -194,7 +221,7 @@ def link2(C, mound, home, skip=None):
         for p0 in A[k]:
             q0 = p0 - mound
             # マウンドは投手の足もと。ボールは手から出るので、遠くから撮って投手が小さいほど線より上から始まる
-            if not (-20 < q0 @ f < 0.5 * L) or not (-0.09 * L <= q0 @ n <= UP_MAX * L): continue
+            if not (-20 < q0 @ f < 0.5 * L) or not (-0.09 * L <= q0 @ n <= up * L): continue
             for dk in (1, 2):
                 if k + dk >= len(A) or not len(A[k + dk]): continue
                 d = A[k + dk] - p0
@@ -220,7 +247,7 @@ def link2(C, mound, home, skip=None):
                         gap += 1
                     e = np.array(tr[-1][1:]) - mound   # 本物の投球は打者の近くまで来る。途中で消える線や、打者の上下へそれる線は別のもの
                     s0 = np.array(tr[0][1:]) - mound   # 途中からしか追えていない線は、遠近のせいで球速がずれる
-                    if len(tr) > len(best) and len(tr) >= MIN_PTS and s0 @ f <= START_MAX * L and e @ f >= 0.8 * L and side(e) <= 0.10 * L and real_pitch(tr, L, skip) and smooth_ok(tr): best = tr
+                    if len(tr) > len(best) and len(tr) >= MIN_PTS and s0 @ f <= START_MAX * L and e @ f >= 0.8 * L and side(e) <= 0.10 * L and real_pitch(tr, L, skip, drop) and smooth_ok(tr): best = tr
     return best
 
 
@@ -262,8 +289,10 @@ def track_pitches(video, times, rotate, mounds, log=None):
             home = home_of(F, m, k0)
             C = [[]] + [cands(F, k) for k in range(1, len(F) - 1)] + [[]]
             LM = line_mask(F) > 0   # ラインの上の点は捨てる(ボールがラインに重なるコマは、つなぐときに飛ばす)
-            C = [[(x, y) for x, y in c if not LM[min(int(y), LM.shape[0] - 1), min(int(x), LM.shape[1] - 1)]] for c in C]
-            data.append((t, F.shape, home, C, mi, m, LM))
+            off = lambda C: [[(x, y) for x, y in c if not LM[min(int(y), LM.shape[0] - 1), min(int(x), LM.shape[1] - 1)]] for c in C]
+            bg = background(F)
+            C2 = [[]] + [cands_bg(F, k, bg) for k in range(1, len(F) - 1)] + [[]]
+            data.append((t, F.shape, home, (off(C), off(C2)), mi, m, LM))
         except Exception as e:
             if log: log(f"    軌跡: {e}")
             data.append(None)
@@ -277,7 +306,11 @@ def track_pitches(video, times, rotate, mounds, log=None):
         t, shape, home, C, mi, m, LM = d
         H, W = shape[1], shape[2]
         if np.linalg.norm(home - hmed[mi]) > 0.15 * W: home = hmed[mi]
-        tr = link2(quiet(C, (H, W)), m, home, LM)   # 背景のちらつきを捨ててから、等速の予測でつなぐ
+        # 地面の前を通る球は C1(ちらつく場所を捨てる)、木や建物の前を通る球は C2(場所ごとの揺れと比べる)が得意。
+        # C2 はちらつきがもう除けているので、上から始まる線・画面の下へ落ちない線も認める。点の多い線を採る
+        C1, C2 = quiet(C[0], (H, W)), C[1]
+        # (2つの点を合わせて1回で探す方法も試したが、3球しか増えず、うち2球は 149・157km/h だったので入れていない)
+        tr = max(link2(C1, m, home, LM), link2(C2, m, home, LM, 0.25, None), key=len)
         if not tr: out.append(None); continue
         t0 = max(t - pre, 0)
         pts = [[round(t0 + k / fps, 3), round(x / W, 4), round(y / H, 4)] for k, x, y in tr]
