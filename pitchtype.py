@@ -5,6 +5,7 @@ import numpy as np
 
 MIN_EXAMPLES = 3   # 球種ごとにこれだけ例がそろったら候補に出す
 K = 7              # 近い順に何球を見るか
+BASE_MAX = 0.02   # 速い球の基準の曲がりが、ほかの回よりこれ以上大きければ使わない(速い球の曲がりは、試合が変わっても 0.058〜0.061)
 SCALE = (8.0, 0.03)   # 球速 8km/h と曲がり 0.03 を同じ重みに
 
 
@@ -79,7 +80,8 @@ def suggest(ex, feats, run_id):
     # 球速と曲がりは、そのイニングの速い球との差で比べる。球が少なくて基準を決められない回は、ほかの回の基準のまんなかを使う
     refs = [e[4] for e in ex if len(e) > 4 and e[4]]
     usual = np.median(refs, axis=0) if refs else np.zeros(2)
-    of = lambda b: np.array(b, float) if b and refs else usual
+    # 変化球ばかりの回は、変化球が「速い球」に見えてしまう。基準の曲がりがふだんより大きい回も、まんなかを使う
+    of = lambda b: np.array(b, float) if b and refs and b[1] - usual[1] <= BASE_MAX else usual
     here = of(base(feats))
     out = {}
     for k, (kmh, bend) in feats.items():
