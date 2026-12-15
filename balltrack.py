@@ -266,6 +266,98 @@ def link2(C, mound, home, skip=None, up=UP_MAX, drop=DROP_MIN, part=False):
     return best
 
 
+# ---------- 通り道に沿って足す方法(track-before-detect) ----------
+# 1コマごとにボールを決めず、投球らしい道すじを大量に試して、道すじの上の「ふだんとの明るさの違い」の合計がいちばん大きいものを選ぶ。
+# 白い建物や明るい地面の前のように、1コマではボールを見分けられないときに強い。
+# 道すじ = 進み s(t) と横ずれ o(t) の2次式(単位はマウンド→打者の距離と秒)。形の範囲は、取れている 393 球の平均とばらつき(下三角の分解)
+PATH_MEAN = np.array([1.19, 1.041, 0.07515, -0.3841, 0.04719, 0.07215])
+PATH_CHOL = np.array([
+    [0.3002, 0, 0, 0, 0, 0],
+    [0.12, 0.1289, 0, 0, 0, 0],
+    [0.004925, 0.009849, 0.0404, 0, 0, 0],
+    [0.03626, -0.0193, -0.00957, 0.06913, 0, 0],
+    [-0.06373, -0.02, -0.01074, 0.004679, 0.04047, 0],
+    [-0.0007438, -0.001859, 0.001541, -0.001437, -0.0003438, 0.009415]])
+PATH_MIN = 8.0      # 合計の強さの下限。投げていない時刻では 99% が 5 未満
+PATH_N, PATH_ITER = 150000, 8
+
+def accumulate(F, mound, home, fps, seed=0):
+    """返り値 (強さ, 線)。線が見つからなければ (強さ, [])"""
+    T, H, W = F.shape; v = home - mound; L = np.linalg.norm(v)
+    if L < 50 or T < 12: return 0.0, []
+    u = v / L; n = np.array([u[1], -u[0]]); n = n if n[1] < 0 else -n
+    q = np.array([mound, home]); x0, x1 = int(max(q[:, 0].min() - .12 * L, 0)), int(min(q[:, 0].max() + .12 * L, W)); y0, y1 = int(max(q[:, 1].min() - .28 * L, 0)), int(min(q[:, 1].max() + .18 * L, H))
+    A = F[:, y0:y1, x0:x1].astype(np.float32); H, W = A.shape[1:]; m = mound - (x0, y0); med, hi = background(A)
+    sg = np.maximum(1.4826 * np.median(np.abs(A[::2] - med), axis=0), 2.5) + .6 * np.maximum(hi - med, 0)
+    E, D = np.zeros_like(A), np.zeros_like(A); k3 = np.ones((3, 3), np.uint8)
+    for k in range(1, T - 1):
+        a, b, c = A[k - 1], A[k], A[k + 1]
+        up = np.minimum(b - np.maximum(a, med), b - np.maximum(c, med)); dn = np.minimum(np.minimum(a, med) - b, np.minimum(c, med) - b)   # 明るい地面の前では、ボールの陰の側が暗く写る
+        e = np.clip(np.maximum(up, DARK * dn) / sg, -1, 6)
+        big = cv2.blur(np.abs(b - med), (31, 31)) > 14; e[big] = np.minimum(e[big], .5)   # 人の動きの中は信用しない
+        D[k] = e; E[k] = cv2.dilate(e, k3)
+    G = np.arange(22)
+    def path(h, k):
+        t = (k - h[:, :1] * fps) / fps
+        s = (h[:, 1:2] * t + h[:, 2:3]) * t + h[:, 3:4]; o = (h[:, 4:5] * t + h[:, 5:6]) * t + h[:, 6:7]
+        return s, m[0] + L * (s * u[0] + o * n[0]), m[1] + L * (s * u[1] + o * n[1])
+    def score(h):
+        k = np.ceil(h[:, :1] * fps) + G; s, x, y = path(h, k)
+        ok = (s < .95) & (k < T - 1) & (k > 0) & (x >= 0) & (x < W) & (y >= 0) & (y < H)
+        e = np.where(ok, E[np.clip(k, 0, T - 1).astype(int), np.clip(y, 0, H - 1).astype(int), np.clip(x, 0, W - 1).astype(int)], 0)
+        c = ok.sum(1); return np.where(c >= 8, e.sum(1) / np.sqrt(np.maximum(c, 1)), -9)
+    rng = np.random.default_rng(seed); sd = np.concatenate([[.12], np.sqrt((PATH_CHOL ** 2).sum(1))])
+    h = np.column_stack([rng.uniform(.1, .6, PATH_N), PATH_MEAN + 1.15 * rng.normal(size=(PATH_N, 6)) @ PATH_CHOL.T]); h = h[h[:, 2] > .8]
+    for i in range(PATH_ITER + 1):
+        sc = np.concatenate([score(b) for b in np.array_split(h, 8)]); o = np.argsort(-sc)[:400]; top = h[o]
+        if i < PATH_ITER: h = np.concatenate([top] + [top + rng.normal(size=top.shape) * sd * .35 * .6 ** i for _ in range(60)])
+    best = float(sc[o[0]])
+    if best < PATH_MIN: return best, []
+    # 道すじの近くの、いちばん違いの大きい点に合わせ直し、なめらかな線からはずれた点を捨てる
+    k = np.arange(max(int(np.ceil(top[0, 0] * fps)), 1), T - 1); s, px, py = (a[0] for a in path(top[:1], k[None])); on = (s < .97) & (px > 5) & (py > 5) & (px < W - 6) & (py < H - 6); k, px, py = k[on], px[on], py[on]
+    for r in (5, 4, 3):
+        P = []
+        for kk, x, y in zip(k, px, py):
+            xi, yi = int(round(x)), int(round(y)); a, b = max(yi - r, 0), max(xi - r, 0); w = cv2.blur(D[kk], (3, 3))[a:yi + r + 1, b:xi + r + 1]
+            if not w.size or w.max() < 1.0: continue
+            z = np.where(w > .5 * w.max(), w, 0); yy, xx = np.mgrid[a:a + w.shape[0], b:b + w.shape[1]]; P.append((kk, (z * xx).sum() / z.sum(), (z * yy).sum() / z.sum()))
+        if len(P) < 8: return best, []
+        P = np.array(P); keep = np.ones(len(P), bool); t = P[:, 0] - P[0, 0]
+        for _ in range(4):
+            cx, cy = (np.polyfit(t[keep], P[keep, i], 2 if keep.sum() < 10 else 3) for i in (1, 2)); e = np.hypot(np.polyval(cx, t) - P[:, 1], np.polyval(cy, t) - P[:, 2]); new = e < max(2.0, 2.5 * np.median(e[keep]))
+            if new.sum() < 8 or (new == keep).all(): break
+            keep = new
+        px, py = np.polyval(cx, k - P[0, 0]), np.polyval(cy, k - P[0, 0])
+    P = P[keep]
+    while len(P) > 8 and P[2, 0] - P[0, 0] > 3: P = P[1:]      # 端のまばらな点は、手を離れる前や打者を過ぎたコマ
+    while len(P) > 8 and P[-1, 0] - P[-3, 0] > 3: P = P[:-1]
+    if len(P) < 8 or len(P) / (P[-1, 0] - P[0, 0] + 1) < .5: return best, []
+    return best, [(int(a), float(b + x0), float(c + y0)) for a, b, c in P]
+
+DARK = 0.8   # 暗く写った側の重み
+
+
+def follow(F, m, home, fps):
+    """1球ぶんのコマ(マウンドと打者のあいだ)→ (線, ゆるい条件で取れたか)"""
+    # まず、通り道に沿って足す方法。手を離れた所から打者まで追えることが多く、速い
+    s, tr = accumulate(F, m, home, fps)
+    if tr:
+        a, b = progress(tr[:1], m, home)[0], progress(tr[-1:], m, home)[0]
+        if a <= PART_START and b >= PART_END: return tr, False
+    # 取れなければ、1コマごとに点を拾ってつなぐ方法
+    H, W = F.shape[1:]
+    LM = line_mask(F) > 0   # ラインの上の点は捨てる(ボールがラインに重なるコマは、つなぐときに飛ばす)
+    off = lambda C: [[(x, y) for x, y in c if not LM[min(int(y), H - 1), min(int(x), W - 1)]] for c in C]
+    # 地面の前を通る球は C1(ちらつく場所を捨てる)、木や建物の前を通る球は C2(場所ごとの揺れと比べる)が得意。
+    # C2 はちらつきがもう除けているので、上から始まる線・画面の下へ落ちない線も認める。点の多い線を採る
+    bg = background(F)
+    C1 = quiet(off([[]] + [cands(F, k) for k in range(1, len(F) - 1)] + [[]]), (H, W))
+    C2 = off([[]] + [cands_bg(F, k, bg) for k in range(1, len(F) - 1)] + [[]])
+    for part in (False, True):
+        tr = max(link2(C1, m, home, LM, part=part), link2(C2, m, home, LM, 0.25, None, part=part), key=len)
+        if tr: return tr, part
+    return [], False
+
 
 def mounds_of(info):
     """動画の解析結果から、区間ごとのマウンド位置の列"""
@@ -285,31 +377,48 @@ def mound_at(ms, t):
     return ms[mound_index(ms, t)]
 
 
-def speed(tr, mound, home, fps):
-    """線 → (球速の目安か None, 始まりの位置, 終わりの位置)。位置はマウンド→打者の割合。
-    途中で途切れた線は、放物線で打者の近くまで延ばしてから測る(そのまま測ると遠近のせいで 6〜14km/h 遅く出る。延ばせば 2〜3km/h)。
-    追い始めが遅い線は、延ばしても 17km/h 前後ずれることがあるので球速を出さない"""
-    v = home - mound; L2 = v @ v
-    k = np.array([q[0] for q in tr], float); s = (np.array([q[1:] for q in tr], float) - mound) @ v / L2
-    s0, s1 = float(s[0]), float(s[-1])
-    if s0 > START_MAX or k[-1] <= k[0]: return None, s0, s1
-    end, ke = s1, k[-1]
-    if s1 < 0.8:
-        c = np.polyfit(k - k[0], s, 2); g = np.arange(k[-1] - k[0], k[-1] - k[0] + fps * 0.6, 0.02); hit = np.nonzero(np.polyval(c, g) >= 0.95)[0]
-        if not len(hit): return None, s0, s1
-        end, ke = 0.95, k[0] + g[hit[0]]
-    return round((end - s0) * MOUND_HOME_M / ((ke - k[0]) / fps) * 3.6), s0, s1
+# 遠近の補正: 画面上の進み s(マウンド=0、打者=1)を、実際の距離の割合 s / (r + (1 - r) s) に直す。打者のほうがカメラに近い(画面上で速く進む)ほど r は小さい。
+# r は、ボールの速さが本塁までに約1割落ちる(空気抵抗)ように、構図ごとに決める。補正しないと、3割進んだ所から追えた球は約 15km/h 速く出る
+DEPTH, SLOW = 0.6, 0.10   # 決められないときの値(手元の 60 イニングの中央値)と、本塁までの減速
+
+def progress(tr, mound, home):
+    v = home - mound; return (np.array([q[1:] for q in tr], float) - mound) @ v / (v @ v)
+
+
+def depth_of(tracks, home, fps):
+    """構図の遠近 r。tracks: [(線, マウンド)]。端まで追えた球が3球なければ DEPTH"""
+    G = np.arange(.45, .86, .01); R = []
+    for tr, m in tracks:
+        s = progress(tr, m, home)
+        if len(tr) < 9 or s[0] > START_MAX or s[-1] < 0.8: continue
+        t = np.array([q[0] for q in tr], float); t = (t - t[0]) / fps; e = []
+        for r in G:
+            a, b, _ = np.polyfit(t, s / (r + (1 - r) * s), 2); e.append(abs(2 * a * t[-1] / b + SLOW) if b > 0 else 9)
+        R.append(G[int(np.argmin(e))])
+    return float(np.median(R)) if len(R) >= 3 else DEPTH
+
+
+def speed(tr, mound, home, fps, r=DEPTH):
+    """線 → (球速の目安か None, 始まりの位置, 終わりの位置)。位置はマウンド→打者の割合。遠近を補正した平均の速さ"""
+    s = progress(tr, mound, home); x = s / (r + (1 - r) * s); dt = (tr[-1][0] - tr[0][0]) / fps
+    return (round((x[-1] - x[0]) * MOUND_HOME_M / dt * 3.6) if dt > 0 else None), float(s[0]), float(s[-1])
 
 
 def track_pitches(video, times, rotate, mounds, log=None, known=()):
     """times: リリース時刻(秒)の列。mounds: 区間ごとのマウンド位置(mounds_of)。返り値: 各球について None か
     {'pts': [[秒, x, y], ...](x, y は回転後の画面に対する 0〜1), 'release': 秒, 'kmh': 球速の目安}。
-    途中までしか追えていない線には 'part': True と 'span': [始まり, 終わり] が付き、追い始めが遅ければ release と kmh は None。
+    途中までしか追えていない線には 'part': True と 'span': [始まり, 終わり] が付き、追い始めが遅ければ release は None。
     known: 一部の球だけ取り直すときの、ほかの球で分かっている打者の位置 [(秒, [x, y])](x, y は 0〜1)"""
     if not mounds: return [None] * len(times)
     size = probe(video)
     fps = size[2]
     pre, post = 0.3, 1.3
+    def crop(F, m, home):
+        """マウンドと打者のあいだだけを切り出す。返り値 (コマ, 左上の位置)"""
+        L = np.linalg.norm(home - m); H, W = F.shape[1:]
+        x0, x1 = int(max(min(m[0], home[0]) - .12 * L, 0)), int(min(max(m[0], home[0]) + .12 * L, W))
+        y0, y1 = int(max(min(m[1], home[1]) - .42 * L, 0)), int(min(max(m[1], home[1]) + .18 * L, H))
+        return F[:, y0:y1, x0:x1].copy(), np.array([x0, y0], float)
     data = []
     for t in times:
         mi = mound_index(mounds, t)
@@ -318,14 +427,8 @@ def track_pitches(video, times, rotate, mounds, log=None, known=()):
             F, fps = read_gray(video, t - pre, pre + post, rotate, size)
             if len(F) < 20: data.append(None); continue
             F = stabilize(F)
-            k0 = int(round(pre * fps))
-            home = home_of(F, m, k0)
-            C = [[]] + [cands(F, k) for k in range(1, len(F) - 1)] + [[]]
-            LM = line_mask(F) > 0   # ラインの上の点は捨てる(ボールがラインに重なるコマは、つなぐときに飛ばす)
-            off = lambda C: [[(x, y) for x, y in c if not LM[min(int(y), LM.shape[0] - 1), min(int(x), LM.shape[1] - 1)]] for c in C]
-            bg = background(F)
-            C2 = [[]] + [cands_bg(F, k, bg) for k in range(1, len(F) - 1)] + [[]]
-            data.append((t, F.shape, home, (off(C), off(C2)), mi, m, LM))
+            home = home_of(F, m, int(round(pre * fps)))
+            data.append([t, F.shape, home, crop(F, m, home), mi, m])
         except Exception as e:
             if log: log(f"    軌跡: {e}")
             data.append(None)
@@ -335,29 +438,33 @@ def track_pitches(video, times, rotate, mounds, log=None, known=()):
         hh, ww = next(d[1] for d in data if d)[1:]
         ok = [np.array(h) * (ww, hh) for t, h in known if mound_index(mounds, t) == mi]
         hmed[mi] = np.median(ok or [d[2] for d in data if d and d[4] == mi], axis=0)
-    out = []
+    got = []
     for d in data:
-        if not d: out.append(None); continue
-        t, shape, home, C, mi, m, LM = d
-        H, W = shape[1], shape[2]
-        if np.linalg.norm(home - hmed[mi]) > 0.15 * W: home = hmed[mi]
-        # 地面の前を通る球は C1(ちらつく場所を捨てる)、木や建物の前を通る球は C2(場所ごとの揺れと比べる)が得意。
-        # C2 はちらつきがもう除けているので、上から始まる線・画面の下へ落ちない線も認める。点の多い線を採る
-        C1, C2 = quiet(C[0], (H, W)), C[1]
-        # (2つの点を合わせて1回で探す方法も試したが、3球しか増えず、うち2球は 149・157km/h だったので入れていない)
-        tr = max(link2(C1, m, home, LM), link2(C2, m, home, LM, 0.25, None), key=len)
-        part = not tr
-        if part: tr = max(link2(C1, m, home, LM, part=True), link2(C2, m, home, LM, 0.25, None, part=True), key=len)
-        if not tr: out.append(None); continue
-        t0 = max(t - pre, 0)
+        if not d: got.append(None); continue
+        t, shape, home, C, mi, m = d
+        try:
+            if np.linalg.norm(home - hmed[mi]) > 0.15 * shape[2]:
+                home = hmed[mi]; C = crop(stabilize(read_gray(video, t - pre, pre + post, rotate, size)[0]), m, home)
+            tr, part = follow(C[0], m - C[1], home - C[1], fps)
+            got.append((t, shape, home, mi, m, [(k, x + C[1][0], y + C[1][1]) for k, x, y in tr], part) if tr else None)
+        except Exception as e:
+            if log: log(f"    軌跡: {e}")
+            got.append(None)
+        d[3] = None
+    depth = {mi: depth_of([(g[5], g[4]) for g in got if g and g[3] == mi], hmed[mi], fps) for mi in hmed}
+    out = []
+    for g in got:
+        if not g: out.append(None); continue
+        t, shape, home, mi, m, tr, part = g
+        H, W = shape[1], shape[2]; t0 = max(t - pre, 0)
         pts = [[round(t0 + k / fps, 3), round(x / W, 4), round(y / H, 4)] for k, x, y in tr]
-        kmh, s0, s1 = speed(tr, m, home, fps)
-        late = s0 > START_MAX
-        if not late and not (kmh and 60 <= kmh <= 165):   # 投球ではありえない速さ: 別のものを拾っている
+        kmh, s0, s1 = speed(tr, m, home, fps, depth[mi])
+        if not (kmh and 60 <= kmh <= 165):   # 投球ではありえない速さ: 別のものを拾っている
             out.append(None); continue
+        late = s0 > START_MAX
         x = {"pts": pts, "release": None if late else round(pts[0][0] - 1 / fps, 2), "kmh": kmh,
              "home": [round(float(home[0] / W), 4), round(float(home[1] / H), 4)]}
-        if part and (late or s1 < 0.8): x.update(part=True, span=[round(s0, 2), round(s1, 2)])
+        if late or s1 < 0.8: x.update(part=True, span=[round(s0, 2), round(s1, 2)])
         out.append(x)
     return out
 
