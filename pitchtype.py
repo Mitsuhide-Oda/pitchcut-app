@@ -37,12 +37,20 @@ def run_features(res):
     return out
 
 
+def base(feats):
+    """そのイニングの速い球の (球速, 曲がり)。カメラの位置や日によるずれを除くための基準(球種の入力は使わない)。
+    軌跡の取れた球が5球なければ None"""
+    if len(feats) < 5: return None
+    A = np.array(list(feats.values()), float)
+    return [round(float(x), 4) for x in np.median(A[A[:, 0] >= np.median(A[:, 0])], axis=0)]
+
+
 def key(p):
     return f'{p["name"]}|{float(p["t"]):.2f}'
 
 
 def examples(runs_dir, pitcher, seed=None):
-    """球種を入れた球の (球速, 曲がり, 球種, キー)。同じ投手の結果だけ使う。
+    """球種を入れた球の (球速, 曲がり, 球種, キー, そのイニングの基準)。同じ投手の結果だけ使う。
     seed: 前もって用意した例のファイル(アプリで入れた球と同じ球があれば、アプリの入力を優先)"""
     ex = []
     for d in glob.glob(os.path.join(runs_dir, "*")):
@@ -54,10 +62,10 @@ def examples(runs_dir, pitcher, seed=None):
             res = json.load(open(os.path.join(d, "result.json"), encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        feats = run_features(res)
+        feats = run_features(res); b = base(feats)
         for p in rv.get("pitches", []):
             if p.get("type") and not p.get("del") and key(p) in feats:
-                ex.append((*feats[key(p)], p["type"], os.path.basename(d) + "/" + key(p)))
+                ex.append((*feats[key(p)], p["type"], os.path.basename(d) + "/" + key(p), b))
     if seed and os.path.exists(seed) and not pitcher:
         have = {e[3] for e in ex}
         ex += [tuple(e) for e in json.load(open(seed, encoding="utf-8")) if e[3] not in have]
@@ -68,18 +76,23 @@ def suggest(ex, feats, run_id):
     """各球の候補 {キー: {"type", "conf", "kmh", "bend"}}。自分自身の入力は使わない。
     球種ごとに球速と曲がりの平均・ばらつきを求め、いちばん当てはまる球種を選ぶ(数の多い球種に引っぱられない)"""
     S = np.array(SCALE)
+    # 球速と曲がりは、そのイニングの速い球との差で比べる。球が少なくて基準を決められない回は、ほかの回の基準のまんなかを使う
+    refs = [e[4] for e in ex if len(e) > 4 and e[4]]
+    usual = np.median(refs, axis=0) if refs else np.zeros(2)
+    of = lambda b: np.array(b, float) if b and refs else usual
+    here = of(base(feats))
     out = {}
     for k, (kmh, bend) in feats.items():
         r = {"kmh": kmh, "bend": bend}
         by = {}
         for e in ex:
-            if e[3] != f"{run_id}/{k}": by.setdefault(e[2], []).append((e[0], e[1]))
+            if e[3] != f"{run_id}/{k}": by.setdefault(e[2], []).append(np.array(e[:2], float) - of(e[4] if len(e) > 4 else None))
         sc = {}
         for t, a in by.items():
             if len(a) < MIN_EXAMPLES: continue
             a = np.array(a) / S
             m, sd = a.mean(0), np.maximum(a.std(0), 0.5)
-            z = (np.array([kmh, bend]) / S - m) / sd
+            z = ((np.array([kmh, bend]) - here) / S - m) / sd
             sc[t] = float(-0.5 * (z ** 2).sum() - np.log(sd).sum())
         if sc:
             t = max(sc, key=sc.get)
