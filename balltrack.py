@@ -23,10 +23,15 @@ def probe(video):
     return (s["height"], s["width"], num / den) if quarter else (s["width"], s["height"], num / den)
 
 
+def scale_of(w, h):
+    """縮める割合。4K などの大きい動画も、ボールが同じくらいの大きさになるように長い辺を 1440 までにする"""
+    return min(SC, 1440 / max(w, h))
+
+
 def read_gray(video, t0, dur, rotate=None, size=None):
     w, h, fps = size or probe(video)
     if rotate in ("ccw", "cw"): w, h = h, w
-    W, H = int(w * SC) // 2 * 2, int(h * SC) // 2 * 2
+    sc = scale_of(w, h); W, H = int(w * sc) // 2 * 2, int(h * sc) // 2 * 2
     vf = {"ccw": "transpose=2,", "cw": "transpose=1,"}.get(rotate or "", "")
     r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(t0, 0):.3f}", "-i", video, "-t", f"{dur:.3f}",
                         "-vf", f"{vf}scale={W}:{H}", "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True, creationflags=NOWIN)
@@ -296,7 +301,7 @@ def accumulate(F, mound, home, fps, seed=0):
         e = np.clip(np.maximum(up, DARK * dn) / sg, -1, 6)
         big = cv2.blur(np.abs(b - med), (31, 31)) > 14; e[big] = np.minimum(e[big], .5)   # 人の動きの中は信用しない
         D[k] = e; E[k] = cv2.dilate(e, k3)
-    G = np.arange(22)
+    G = np.arange(int(np.ceil(22 * fps / 30)))   # 約0.73秒ぶん
     def path(h, k):
         t = (k - h[:, :1] * fps) / fps
         s = (h[:, 1:2] * t + h[:, 2:3]) * t + h[:, 3:4]; o = (h[:, 4:5] * t + h[:, 5:6]) * t + h[:, 6:7]
@@ -422,7 +427,7 @@ def track_pitches(video, times, rotate, mounds, log=None, known=()):
     data = []
     for t in times:
         mi = mound_index(mounds, t)
-        m = np.array([mounds[mi]["x"], mounds[mi]["y"]], float) * SC
+        m = np.array([mounds[mi]["x"], mounds[mi]["y"]], float) * scale_of(*size[:2])
         try:
             F, fps = read_gray(video, t - pre, pre + post, rotate, size)
             if len(F) < 20: data.append(None); continue

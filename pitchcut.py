@@ -253,13 +253,17 @@ def mound_filter(ev, radius=2.5, ref_torso=None):
     return out, dict(x=best["x"], y=best["y"], torso=tm)
 
 
-def mound_like(ev, sizes, **k):
-    """mound_filter。同じ試合のほかの回で見つかった投手の大きさ(sizes)が分かっていれば、それに近い人物から先に探す
-    (手前に大きく写った打者などを投手と取り違えないため)。近い人物がいなければ、カメラを寄せたとみなして全員から探す"""
-    if sizes:
-        ok = mound_filter([e for e in ev if any(0.8 < e["torso"] / z < 1.25 for z in sizes)], **k)
-        if ok[1] and len(ok[0]) >= 2: return ok
-    return mound_filter(ev, **k)
+def balls_from(video, ev, m, n=6):
+    """その位置から打者へ、ボールが飛んだ動作の数(最大 n 回を試す)。返り値 (飛んだ数, 試した数)。
+    手前に大きく写った打者などを投手と取り違えていないかを確かめる"""
+    import balltrack
+    if len(ev) > n:
+        ev = [ev[round(i * (len(ev) - 1) / (n - 1))] for i in range(n)]
+    try:
+        return sum(bool(x) for x in balltrack.track_pitches(video, [e["t"] for e in ev], rotation(video), [dict(m)])), len(ev)
+    except Exception as e:
+        log(f"    ボールを確かめられませんでした({e})")
+        return 0, len(ev)
 
 
 def camera_segments(video, move_th=0.5, min_move=4, min_len=20.0):
@@ -294,7 +298,7 @@ def camera_segments(video, move_th=0.5, min_move=4, min_len=20.0):
     return segs or [(0.0, end)]
 
 
-def detect_pose(video, body, mode, audio_cands, W, H, sizes=()):
+def detect_pose(video, body, mode, audio_cands, W, H):
     """骨格で投球を検出。カメラが途中で動いたら区間ごとにマウンド位置を決め直す。
     返り値: (投球リスト[{t: リリース時刻,...}], 情報dict)"""
     info = {}
@@ -314,7 +318,7 @@ def detect_pose(video, body, mode, audio_cands, W, H, sizes=()):
         return (x0, y0, x1 - x0, y1 - y0)
 
     # 1) 区間ごとに、強い捕球音候補の前後だけ全画面で推定し、マウンド(投手板)の位置と投手の大きさを決める
-    found = [None] * len(segs)
+    found, doubt = [None] * len(segs), [None] * len(segs)
     if mode == "pose":
         for si, seg in enumerate(segs):
             lab = f"[区間{si + 1}] " if seg else ""
@@ -323,19 +327,35 @@ def detect_pose(video, body, mode, audio_cands, W, H, sizes=()):
             wins = [(max(t - 3.0, 0), t + 0.3) for t, _ in sorted(top)]
             log(f"    {lab}マウンド位置の推定: 捕球音候補 {len(wins)} 件の前後を全画面で推定")
             fr = pose_frames(video, body, windows=wins) if wins else []
-            ev, m = mound_like(motion_events(tracks(fr)), sizes)
+            ev, m = mound_filter(motion_events(tracks(fr)))
             if m and len(ev) >= 2:
-                found[si] = m
+                hit, tried = balls_from(video, ev, m)
+                if hit * 4 >= tried:
+                    found[si] = m
+                else:   # ボールがほとんど飛んでいない: 投手ではないかもしれないので、2) でほかの人も試す
+                    log(f"    {lab}選んだ位置からボールが飛んでいません({tried}回中{hit}回)。ほかの位置も確かめます")
+                    doubt[si] = (hit, len(ev), m)
         ref = float(np.median([m["torso"] for m in found if m])) if any(found) else None
         # 2) 決められなかった区間は、その区間を全画面で推定して探す(他の区間の投手と同じくらいの大きさの人物に限る)
         for si, seg in enumerate(segs):
             if found[si]:
                 continue
             lab = f"[区間{si + 1}] " if seg else ""
-            log(f"    {lab}捕球音からはマウンド位置を決められないので、全画面で探します(遅い)")
+            if not doubt[si]: log(f"    {lab}捕球音からはマウンド位置を決められないので、全画面で探します(遅い)")
             full = pose_frames(video, body, windows=[seg] if seg else None, label=lab)
-            ev, m = mound_like(motion_events(tracks(full)), sizes, ref_torso=ref)
-            if m and len(ev) >= 2:
+            every = motion_events(tracks(full))
+            ev, m = mound_filter(every, ref_torso=ref)
+            # 動作の多い位置から順に4か所まで、ボールが飛んでいるかを確かめて選ぶ。どこも飛んでいなければ、動作の多さで決める
+            best, rest = doubt[si] or (0, 0, None), every
+            for _ in range(4):
+                e1, m1 = mound_filter(rest)
+                if not m1 or len(e1) < 2: break
+                best = max(best, (balls_from(video, e1, m1)[0], len(e1), m1), key=lambda b: b[:2])
+                rest = [e for e in rest if np.hypot(e["x"] - m1["x"], e["y"] - m1["y"]) >= 2.5 * m1["torso"]]
+            if best[0] or doubt[si]:
+                m = best[2] if best[0] else doubt[si][2]
+                found[si] = m
+            elif m and len(ev) >= 2:
                 found[si] = m
             else:
                 log(f"    {lab}マウンド位置を決められませんでした。全画面の結果を使います")
@@ -480,7 +500,6 @@ def main(argv=None):
     ap.add_argument("--rotate", choices=["auto", "cw", "ccw", "none"], default="auto",
                     help="横倒しで保存された縦長動画の回転(既定 auto: 空の位置から自動判定)")
     ap.add_argument("--expected", type=int, help="記録上の球数(検出数と比べる)")
-    ap.add_argument("--pitcher-size", help="同じ試合のほかの回で見つかった投手の大きさ(胴の長さ、画素)。カンマ区切り")
     ap.add_argument("--mode", choices=["pose", "pose-full", "audio"], default="pose")
     ap.add_argument("--no-pose", action="store_true", help="--mode audio と同じ(旧オプション)")
     ap.add_argument("--th", type=float, default=21.0, help="audio: 捕球音の閾値 dB(下げると拾いやすく、誤検出も増える)")
@@ -535,7 +554,7 @@ def main(argv=None):
             ev = [dict(t=round(t - 0.5, 2), score=s) for t, s in cands]   # 捕球 → リリースに換算
         else:
             W, H = video_size(video)
-            ev, more = detect_pose(video, body, a.mode, cands, W, H, sizes=[float(x) for x in (a.pitcher_size or "").split(",") if x])
+            ev, more = detect_pose(video, body, a.mode, cands, W, H)
             info.update(more)
             if "warning" in more:
                 log("    注意: " + more["warning"])

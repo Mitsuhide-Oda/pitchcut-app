@@ -18,7 +18,8 @@ for f in sorted(glob.glob(os.path.join(RUNS, "*", "result.json"))):
         if not tr: continue
         tot += 1
         W, H = sizes.get(p.get("name"), (1920, 1080))
-        px = [[q[0], q[1] * W * balltrack.SC, q[2] * H * balltrack.SC] for q in tr["pts"]]
+        sc = balltrack.scale_of(W, H)
+        px = [[q[0], q[1] * W * sc, q[2] * H * sc] for q in tr["pts"]]
         if not balltrack.smooth_ok(px) or not (tr.get("kmh") and 60 <= tr["kmh"] <= 165):
             p["track"] = None; bad += 1; ch = True
     if ch:

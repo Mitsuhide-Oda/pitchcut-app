@@ -203,19 +203,6 @@ def auto_loop():
 
 
 # ---------- 解析ジョブ ----------
-def pitcher_sizes(paths, jid):
-    """同じ試合フォルダの、ほかの動画の解析で見つかった投手の大きさ。打者を投手と取り違えないための手がかり"""
-    same = lambda x: os.path.normcase(os.path.dirname(os.path.abspath(x)))
-    here, out = {same(x) for x in paths}, []
-    for r in os.listdir(RUNS) if os.path.isdir(RUNS) else []:
-        if r == jid: continue
-        job = read_json(os.path.join(RUNS, r, "job.json")) or {}
-        if not job.get("paths") or not here & {same(x) for x in job["paths"]}: continue
-        for v in (read_json(os.path.join(RUNS, r, "result.json")) or {}).get("videos", []):
-            out += [m["torso"] for m in v.get("mounds") or [v.get("mound")] if m and m.get("torso")]
-    return sorted(out)
-
-
 def start_job(p):
     paths = p["paths"]
     for x in paths:
@@ -232,8 +219,6 @@ def start_job(p):
     if p.get("inning"): cmd += ["--inning", p["inning"]]
     if p.get("source") == "count" and expected:
         cmd += ["--expected", expected]
-    sizes = pitcher_sizes(paths, jid)
-    if sizes: cmd += ["--pitcher-size", ",".join(map(str, sizes))]
     if p.get("device") in ("cpu", "dml"): cmd += ["--device", p["device"]]
     if p.get("rotate") in ("cw", "ccw", "none"): cmd += ["--rotate", p["rotate"]]
     write_json(os.path.join(out, "job.json"), {**p, "id": jid, "created": time.time(), "cmd": cmd}, indent=1)
