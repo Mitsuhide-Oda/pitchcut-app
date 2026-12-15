@@ -260,7 +260,7 @@ def balls_from(video, ev, m, n=6):
     if len(ev) > n:
         ev = [ev[round(i * (len(ev) - 1) / (n - 1))] for i in range(n)]
     try:
-        return sum(bool(x) for x in balltrack.track_pitches(video, [e["t"] for e in ev], rotation(video), [dict(m)])), len(ev)
+        return sum(bool(x) for x in balltrack.track_pitches(video, [e["t"] for e in ev], rotation(video), [dict(m)], ai=False)), len(ev)
     except Exception as e:
         log(f"    ボールを確かめられませんでした({e})")
         return 0, len(ev)

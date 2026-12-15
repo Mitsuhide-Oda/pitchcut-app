@@ -1,6 +1,6 @@
 """投球の軌跡を動画から取る。カメラは固定(手ぶれは補正)なので、3コマ差分で動く小さな明るい点を拾い、
 マウンドからホームへ向かう点列をつなぐ。結果は確認画面で動画に重ねて描くのと、リリース時刻・球速の目安に使う。"""
-import json, subprocess
+import json, os, subprocess
 import numpy as np, cv2
 
 SC = 0.75            # 処理する大きさ(1920 幅なら 1440)
@@ -413,11 +413,15 @@ def speed(tr, mound, home, fps, r=DEPTH):
     return (round((x[-1] - x[0]) * MOUND_HOME_M / dt * 3.6) if dt > 0 else None), float(s[0]), float(s[-1])
 
 
-def track_pitches(video, times, rotate, mounds, log=None, known=()):
+ORDER = os.environ.get("PITCHCUT_TRACK", "path")   # path: 道すじ → AI / ai: AI → 道すじ / old: 道すじだけ
+
+
+def track_pitches(video, times, rotate, mounds, log=None, known=(), ai=True):
     """times: リリース時刻(秒)の列。mounds: 区間ごとのマウンド位置(mounds_of)。返り値: 各球について None か
     {'pts': [[秒, x, y], ...](x, y は回転後の画面に対する 0〜1), 'release': 秒, 'kmh': 球速の目安}。
     途中までしか追えていない線には 'part': True と 'span': [始まり, 終わり] が付き、追い始めが遅ければ release は None。
-    known: 一部の球だけ取り直すときの、ほかの球で分かっている打者の位置 [(秒, [x, y])](x, y は 0〜1)"""
+    known: 一部の球だけ取り直すときの、ほかの球で分かっている打者の位置 [(秒, [x, y])](x, y は 0〜1)
+    ai: False なら自前の AI を使わず、道すじだけで探す"""
     if not mounds: return [None] * len(times)
     size = probe(video)
     fps = size[2]
@@ -432,6 +436,11 @@ def track_pitches(video, times, rotate, mounds, log=None, known=()):
         return F[:, y0:y1, x0:x1].copy(), np.array([x0, y0], float)
     got = [None] * len(times)
     depth = {}
+    import ballnet
+    ai = ai and ORDER != "old"
+    if ai and ballnet.net() is None:
+        ai = False
+        if log: log(f"    注意: ボールを探す AI を使えないので、これまでの方法だけで探します({ballnet.error()})")
     where = [mound_index(mounds, t) for t in times]
     for mi in sorted(set(where)):
         m = np.array([mounds[mi]["x"], mounds[mi]["y"]], float) * scale_of(*size[:2])
@@ -463,15 +472,26 @@ def track_pitches(video, times, rotate, mounds, log=None, known=()):
         if ok: home = np.median(ok, axis=0)
         pos = lambda i: D[i][1]
         wide = lambda C, a, b: along(C, a, b, fps)
-        R = attempt(home, wide, D, pos)
-        if not ok and len(R) < .25 * len(D):   # ほとんど取れない: 打者を反対側の人と間違えているかもしれない
+        full = {}
+        if ai and ORDER == "ai":   # 先に自前の AI で探し、最後まで追えなかった球だけを道すじで探す
+            full = attempt(home, ballnet.track, D, pos)
+            if not ok and len(full) < .25 * len(D):
+                R2 = attempt(alt, ballnet.track, D, pos)
+                if len(R2) > len(full): full, home = R2, alt
+        R = attempt(home, wide, [i for i in D if i not in full], pos)
+        if not ok and len(R) + len(full) < .25 * len(D):   # ほとんど取れない: 打者を反対側の人と間違えているかもしれない
             R2 = attempt(alt, wide, D, pos)
-            if len(R2) > len(R): R, home = R2, alt
+            if len(R2) > len(R) + len(full): R, full, home = R2, {}, alt
         sure = [r[2] for r in R.values() if r[1] >= PATH_MIN + 1]
         if len(sure) >= 3:   # 取れた球から遠近と落ち方の範囲を絞り、取れなかった球を探し直す
-            sh = shape_of(sure); R.update(attempt(home, lambda C, a, b: along(C, a, b, fps, sh), [i for i in D if i not in R], pos))
-        R = {i: (r[0], False) for i, r in R.items()}
+            sh = shape_of(sure); R.update(attempt(home, lambda C, a, b: along(C, a, b, fps, sh), [i for i in D if i not in R and i not in full], pos))
+        R = {i: (r[0], False) for i, r in {**R, **full}.items()}
         R.update(attempt(home, lambda C, a, b: by_points(C, a, b, fps), [i for i in D if i not in R], pos))
+        short = lambda i: i not in R or not (progress(R[i][0][:1], m, home)[0] <= START_MAX and progress(R[i][0][-1:], m, home)[0] >= .8)
+        if ai and ORDER == "path":   # 最後まで追えなかった球を、自前の AI で探し直す
+            R.update({i: (r[0], False) for i, r in attempt(home, ballnet.track, [i for i in D if short(i)], pos).items()})
+        if ai:   # それでも何も取れない球は、途中までの線でもよい
+            R.update({i: (r[0], True) for i, r in attempt(home, lambda C, a, b: ballnet.track(C, a, b, part=True), [i for i in D if i not in R], pos).items()})
         for i, (tr, part) in R.items(): got[i] = (times[i], D[i][0], home, mi, m, tr, part)
         depth[mi] = float(np.median([q[2] for q in sure])) if len(sure) >= 3 else depth_of([(r[0], m) for r in R.values()], home, fps)
     out = []

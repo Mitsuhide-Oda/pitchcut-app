@@ -81,10 +81,10 @@ def main():
     subprocess.check_call([
         sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", "pitchcut", "--windowed", "--exclude-module", "tkinter",
         "--icon", os.path.join("assets", "pitchcut.ico"),
-        "--add-data", f"app{sep}app", "--add-data", f"sheets{sep}sheets", "--add-data", f"models{sep}models",
+        "--add-data", f"app{sep}app", "--add-data", f"sheets{sep}sheets", "--add-data", f"models{sep}models", "--add-data", f"{os.path.join('assets', 'ball.onnx')}{sep}assets",
         "--collect-all", "webview",
         "--collect-all", "rtmlib", "--collect-binaries", "onnxruntime",
-        "--hidden-import", "pitchcut", "--hidden-import", "pitchtype", "--hidden-import", "balltrack", "--hidden-import", "mechanics",
+        "--hidden-import", "pitchcut", "--hidden-import", "pitchtype", "--hidden-import", "balltrack", "--hidden-import", "ballnet", "--hidden-import", "mechanics",
         "pitchcut_app.py"], cwd=HERE)
     dist = os.path.join(HERE, "dist", "pitchcut")
     shutil.copytree(FFMPEG, os.path.join(dist, "ffmpeg"), dirs_exist_ok=True)
