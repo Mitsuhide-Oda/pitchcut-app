@@ -585,8 +585,8 @@ def main():
     load_config()
     if a.videos:
         CFG["videos"] = os.path.abspath(a.videos)
-    if a.ball: os.environ["PITCHCUT_BALL"] = a.ball   # 解析は別プロセスなので、環境変数で渡す
         save_config()
+    if a.ball: os.environ["PITCHCUT_BALL"] = a.ball   # 解析は別プロセスなので、環境変数で渡す
     use_bundled_ffmpeg()
     class Srv(ThreadingHTTPServer):
         allow_reuse_address = False   # Windows では True だと2つ目の起動も同じポートを開けてしまう
