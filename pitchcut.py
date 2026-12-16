@@ -226,6 +226,35 @@ def motion_events(trs, lift_th=-0.35, stride_th=1.4, rest_lift=-0.5, max_gap=1.2
     return sorted(ev, key=lambda e: e["t"])
 
 
+def quick_events(trs, m, known=(), stride_th=1.4, rest_lift=-0.6, radius=2.5):
+    """足をほとんど上げない素早いモーションの候補: マウンドで立っていた人が大きく踏み出した動き。
+    けん制なども入るので、打者の方へボールが飛んだかを確かめてから投球に数える(main)。known: 投球と決まっている時刻"""
+    ev = []
+    for tr in trs:
+        last = -9.0
+        for i, (t, f) in enumerate(tr):
+            if t < last + 2.0 or f["stride"] <= stride_th: continue
+            if np.hypot(f["x"] - m["x"], f["y"] - m["y"]) >= radius * m["torso"] or not 0.75 < f["torso"] / m["torso"] < 1.33: continue
+            last = t
+            before = [g for tt, g in tr[:i] if t - 1.8 <= tt < t - 0.3]
+            if len(before) >= 3 and np.median([g["stride"] for g in before]) < 1.0 and min(g["lift"] for g in before) < rest_lift:
+                ev.append(dict(t=round(t, 2), x=f["x"], y=f["y"], torso=f["torso"]))
+    out = []
+    for e in sorted(ev, key=lambda e: e["t"]):
+        if all(abs(e["t"] - t) > 2.5 for t in known) and (not out or e["t"] - out[-1]["t"] >= 1.5):
+            out.append(e)
+    return out
+
+
+def toward_batter(track):
+    """打者への投球か。投球はカメラに近づくので画面上で速くなり、一塁へのけん制は遠ざかるので遅くなる。
+    手元の試合では、後半÷前半の速さが投球 892 球で 1.39 以上、けん制で 0.5 前後"""
+    p = np.array([[float(q[0]), float(q[-2])] for q in track["pts"]])
+    t = p[:, 0] - p[0, 0]
+    a, v0, _ = np.polyfit(t, p[:, 1], 2)
+    return abs(v0 + 2 * a * t[-1]) > abs(v0)
+
+
 def mound_filter(ev, radius=2.5, ref_torso=None):
     """投手板(最も多くの動作が集まる位置)の動作だけ残す。カメラが少しずつずれても、
     時間的に近い(120秒以内)採用済みの位置からたどって追う。体の大きさが違う人物は除く。"""
@@ -312,8 +341,8 @@ def camera_segments(video, move_th=0.5, min_move=4, min_len=20.0):
 
 def detect_pose(video, body, mode, audio_cands, W, H):
     """骨格で投球を検出。カメラが途中で動いたら区間ごとにマウンド位置を決め直す。
-    返り値: (投球リスト[{t: リリース時刻,...}], 情報dict)"""
-    info = {}
+    返り値: (投球リスト[{t: リリース時刻,...}], 情報dict)。情報の quick は、ボールで確かめてから足す候補(quick_events)"""
+    info = {"quick": []}
     segs = camera_segments(video) if mode == "pose" else None
     if segs and len(segs) > 1:
         log(f"    カメラが途中で動いています: {len(segs)} 区間に分けて解析 " +
@@ -386,8 +415,10 @@ def detect_pose(video, body, mode, audio_cands, W, H):
             mounds.append(dict(x=round(m0["x"]), y=round(m0["y"]), torso=round(m0["torso"], 1), crop=crop, segment=seg))
             log(f"    {lab}マウンド: x={m0['x']:.0f} y={m0['y']:.0f} 胴長{m0['torso']:.0f}px → 推定範囲 {crop[2]}x{crop[3]}")
         fr = pose_frames(video, body, crop=crop, windows=[seg] if seg else None, label=lab)
-        ev, m = mound_filter(motion_events(tracks(fr)))
+        trs = tracks(fr)
+        ev, m = mound_filter(motion_events(trs))
         out += ev
+        if m0: info["quick"] += quick_events(trs, m0, [e["t"] for e in ev])
         if crop and len(ev) >= 3:   # 位置は、数えた投球全部の真ん中にする(捕球音の候補だけで決めた最初の位置は、ずれることがある)
             mounds[-1].update(x=round(float(np.median([e["x"] for e in ev]))), y=round(float(np.median([e["y"] for e in ev]))))
         if crop and m:
@@ -571,6 +602,7 @@ def main(argv=None):
         else:
             W, H = video_size(video)
             ev, more = detect_pose(video, body, a.mode, cands, W, H)
+            quick = more.pop("quick")
             info.update(more)
             if "warning" in more:
                 log("    注意: " + more["warning"])
@@ -580,6 +612,16 @@ def main(argv=None):
             try:
                 import balltrack
                 tr = balltrack.track_pitches(video, [e["t"] for e in ev], info.get("rotate"), balltrack.mounds_of(info), log)
+                homes = [(e["t"], x["home"]) for e, x in zip(ev, tr) if x]
+                if quick and homes:   # 素早いモーションの候補は、ボールが打者へ飛んだものだけを投球に足す(けん制は除く)
+                    more = balltrack.track_pitches(video, [e["t"] for e in quick], info.get("rotate"), balltrack.mounds_of(info), log, known=homes, ai=False)
+                    hit = [(e, x) for e, x in zip(quick, more) if x and toward_batter(x)]
+                    if hit:
+                        both = sorted([*zip(ev, tr), *hit], key=lambda q: q[0]["t"])
+                        ev, tr = [q[0] for q in both], [q[1] for q in both]
+                        info["pitches"] = len(ev)
+                        info["quick"] = [e["t"] for e, _ in hit]   # 素早いモーションとして足した球
+                    log(f"    素早いモーションの候補 {len(quick)} 件のうち、打者へ投げた {len(hit)} 球を足しました")
                 size = balltrack.probe(video)
                 for e, x in zip(ev, tr):
                     if x:
