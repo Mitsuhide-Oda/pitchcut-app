@@ -41,8 +41,14 @@ def read_gray(video, t0, dur, rotate=None, size=None):
 
 
 def stabilize(F):
+    """手ぶれ: 1コマ前との平行移動を位相相関で求めて、最初のコマに合わせる"""
     out, acc = [F[0]], np.zeros(2)
     small = [cv2.resize(f, None, fx=0.25, fy=0.25).astype(np.float32) for f in F]
+    # phaseCorrelate は、中で使う計算の大きさが奇数だと毎回半画素ずれる(720p の動画は縦 135 でこれに当たる)。偶数になるところまで端を切る
+    def even(n):
+        while cv2.getOptimalDFTSize(n) % 2: n -= 1
+        return n
+    h, w = map(even, small[0].shape); small = [s[:h, :w] for s in small]
     for k in range(1, len(F)):
         (dx, dy), _ = cv2.phaseCorrelate(small[k - 1], small[k])
         acc += (dx * 4, dy * 4)
@@ -416,11 +422,22 @@ def speed(tr, mound, home, fps, r=DEPTH):
 ORDER = os.environ.get("PITCHCUT_TRACK", "path")   # path: 道すじ → AI / ai: AI → 道すじ / old: 道すじだけ
 
 
-def track_pitches(video, times, rotate, mounds, log=None, known=(), ai=True):
+def side_homes(first, other, mound):
+    """球ごとの打者の位置の候補(いちばん・反対側)→ (多い側の中央値, 反対側の中央値, 左右が割れているか)。
+    左右が混ざったまま中央値を取ると、だれもいない真ん中になるので、マウンドの左右で分ける"""
+    L = np.array([p[0] < mound[0] for p in first]); left = 2 * L.sum() >= len(L)
+    a = np.array(first)[L == left]
+    b = np.array([p for p in (*first, *other) if (p[0] < mound[0]) != left])
+    return np.median(a, axis=0), np.median(b if len(b) else other, axis=0), 3 * (L != left).sum() >= len(L)
+
+
+def track_pitches(video, times, rotate, mounds, log=None, known=(), ai=True, failed=None):
     """times: リリース時刻(秒)の列。mounds: 区間ごとのマウンド位置(mounds_of)。返り値: 各球について None か
     {'pts': [[秒, x, y], ...](x, y は回転後の画面に対する 0〜1), 'release': 秒, 'kmh': 球速の目安}。
     途中までしか追えていない線には 'part': True と 'span': [始まり, 終わり] が付き、追い始めが遅ければ release は None。
-    known: 一部の球だけ取り直すときの、ほかの球で分かっている打者の位置 [(秒, [x, y])](x, y は 0〜1)
+    known: 一部の球だけ取り直すときの、ほかの球で分かっている打者の位置と線 [(秒, [x, y], 線)](x, y は 0〜1。線はなくてもよい)
+    failed: リストを渡すと、エラーで調べられなかった球の番号を入れる(線が見つからなかった球と区別するため)
+    構図の遠近と道すじの範囲は mounds の 'path' に残し、一部だけ取り直すとき(known があるとき)に使う
     ai: False なら自前の AI を使わず、道すじだけで探す"""
     if not mounds: return [None] * len(times)
     size = probe(video)
@@ -452,10 +469,12 @@ def track_pitches(video, times, rotate, mounds, log=None, known=(), ai=True):
                 h = home_of(F, m, k0)
                 D[i] = [F.shape, h, home_of(F, m, k0, h), crop(F, m, h)]
             except Exception as e:
+                if failed is not None: failed.append(i)
                 if log: log(f"    軌跡: {e}")
         if not D: continue
         hh, ww = next(iter(D.values()))[0][1:]
-        ok = [np.array(h) * (ww, hh) for t, h in known if mound_index(mounds, t) == mi]
+        ok = [np.array(q[1]) * (ww, hh) for q in known if mound_index(mounds, q[0]) == mi]
+        prev = (mounds[mi].get("path") or {}) if ok else {}
         def attempt(home, fn, todo, at):
             """todo の球に fn(コマ, マウンド, 打者) を試す。コマは、切り出したときの位置 at が home から離れていれば読み直す"""
             R = {}
@@ -465,35 +484,58 @@ def track_pitches(video, times, rotate, mounds, log=None, known=(), ai=True):
                     C, o = D[i][3]; r = fn(C, m - o, home - o)
                     if r[0]: R[i] = ([(k, x + o[0], y + o[1]) for k, x, y in r[0]], *r[1:])
                 except Exception as e:
+                    if failed is not None: failed.append(i)
                     if log: log(f"    軌跡: {e}")
             return R
+        memo = {}
+        def net(C, a, b, part=False):
+            """自前の AI で探した線。同じコマは1回だけ調べる。投球ではありえない速さの線は捨てる"""
+            key = (id(C), *np.round([*a, *b], 1))
+            if key not in memo:
+                live = {id(d[3][0]) for d in D.values()}
+                for q in [q for q in memo if q[0] not in live]: del memo[q]   # 読み直して使わなくなったコマは手放す
+                memo[key] = (C, ballnet.find(C, a, b))   # C も持っておく(id が使い回されないように)
+            tr = link2(memo[key][1], a, b, None, .25, None, part=part)
+            k = speed(tr, a, b, fps)[0] if tr else None
+            return (tr if k and 60 <= k <= 165 else [],)
         # 打者の位置は区間の中でほぼ同じなので、中央値を使う
-        home, alt = (np.median([d[n] for d in D.values()], axis=0) for n in (1, 2))
+        home, alt, split = side_homes([d[1] for d in D.values()], [d[2] for d in D.values()], m)
         if ok: home = np.median(ok, axis=0)
+        unsure = lambda n: not ok and (split or n < .25 * len(D))   # 打者を反対側の人と間違えているかもしれない
         pos = lambda i: D[i][1]
-        wide = lambda C, a, b: along(C, a, b, fps)
+        sh0 = tuple(np.array(x) if k > 1 else tuple(x) for k, x in enumerate(prev["shape"])) if prev.get("shape") else PATH_WIDE
+        wide = lambda C, a, b: along(C, a, b, fps, sh0)
         full = {}
         if ai and ORDER == "ai":   # 先に自前の AI で探し、最後まで追えなかった球だけを道すじで探す
-            full = attempt(home, ballnet.track, D, pos)
-            if not ok and len(full) < .25 * len(D):
-                R2 = attempt(alt, ballnet.track, D, pos)
+            full = attempt(home, net, D, pos)
+            if unsure(len(full)):
+                R2 = attempt(alt, net, D, pos)
                 if len(R2) > len(full): full, home = R2, alt
         R = attempt(home, wide, [i for i in D if i not in full], pos)
-        if not ok and len(R) + len(full) < .25 * len(D):   # ほとんど取れない: 打者を反対側の人と間違えているかもしれない
+        if unsure(len(R) + len(full)):
             R2 = attempt(alt, wide, D, pos)
             if len(R2) > len(R) + len(full): R, full, home = R2, {}, alt
-        sure = [r[2] for r in R.values() if r[1] >= PATH_MIN + 1]
+        sure = [r[2] for r in R.values() if r[1] >= PATH_MIN + 1]; sh = None
         if len(sure) >= 3:   # 取れた球から遠近と落ち方の範囲を絞り、取れなかった球を探し直す
             sh = shape_of(sure); R.update(attempt(home, lambda C, a, b: along(C, a, b, fps, sh), [i for i in D if i not in R and i not in full], pos))
         R = {i: (r[0], False) for i, r in {**R, **full}.items()}
         short = lambda i: i not in R or not (progress(R[i][0][:1], m, home)[0] <= START_MAX and progress(R[i][0][-1:], m, home)[0] >= .8)
         if ai and ORDER == "path":   # 最後まで追えなかった球を、自前の AI で探し直す
-            R.update({i: (r[0], False) for i, r in attempt(home, ballnet.track, [i for i in D if short(i)], pos).items()})
+            A = {i: (r[0], False) for i, r in attempt(home, net, [i for i in D if short(i)], pos).items()}
+            if not ok and len({**R, **A}) < .25 * len(D):   # 道すじでは両側とも取れなかった: AI でも反対側を試す
+                A2 = {i: (r[0], False) for i, r in attempt(alt, net, D, pos).items()}
+                if len(A2) > len({**R, **A}): R, A, home = {}, A2, alt
+            R.update(A)
         R.update(attempt(home, lambda C, a, b: by_points(C, a, b, fps), [i for i in D if i not in R], pos))
         if ai:   # それでも何も取れない球は、途中までの線でもよい
-            R.update({i: (r[0], True) for i, r in attempt(home, lambda C, a, b: ballnet.track(C, a, b, part=True), [i for i in D if i not in R], pos).items()})
+            R.update({i: (r[0], True) for i, r in attempt(home, lambda C, a, b: net(C, a, b, True), [i for i in D if i not in R], pos).items()})
         for i, (tr, part) in R.items(): got[i] = (times[i], D[i][0], home, mi, m, tr, part)
-        depth[mi] = float(np.median([q[2] for q in sure])) if len(sure) >= 3 else depth_of([(r[0], m) for r in R.values()], home, fps)
+        if len(sure) >= 3: depth[mi] = float(np.median([q[2] for q in sure]))
+        elif prev.get("depth"): depth[mi] = prev["depth"]
+        else:   # 取り直しなら、ほかの球の線も使って決める
+            old = [[(t * fps, x * ww, y * hh) for t, x, y in q[2]["pts"]] for q in known if len(q) > 2 and q[2] and mound_index(mounds, q[0]) == mi]
+            depth[mi] = depth_of([(tr, m) for tr in [r[0] for r in R.values()] + old], home, fps)
+        if not ok: mounds[mi]["path"] = {"depth": round(depth[mi], 3), **({"shape": [np.round(x, 4).tolist() for x in sh]} if sh else {})}
     out = []
     for g in got:
         if not g: out.append(None); continue

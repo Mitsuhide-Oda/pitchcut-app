@@ -19,7 +19,7 @@ def net():
         if "s" not in _net:
             try:
                 p = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "assets", MODELS[MODEL][0])
-                if not os.path.exists(p):   # AI を入れていない版。失敗ではないので error は残さない
+                if not os.path.exists(p) and "PITCHCUT_BALL" not in os.environ:   # AI を入れていない版。失敗ではないので error は残さない
                     _net["s"] = None; return None
                 import onnxruntime as ort
                 gpu = "DmlExecutionProvider" in ort.get_available_providers() and not os.environ.get("PITCHCUT_BALL_CPU")
@@ -34,6 +34,20 @@ def net():
 def error(): return _net.get("error")
 
 
+def run(X):
+    """推論。GPU が途中で落ちたら、CPU に切り替えて続ける"""
+    with _lock:
+        s, gpu = _net["s"]
+        try:
+            return s.run(None, {"x": X})[0]
+        except Exception:
+            if not gpu: raise
+            import onnxruntime as ort
+            o = ort.SessionOptions(); o.log_severity_level = 3
+            s = ort.InferenceSession(s._model_path, o, providers=["CPUExecutionProvider"]); _net["s"] = s, False
+            return s.run(None, {"x": X})[0]
+
+
 def points(p, k=6):
     """確率の地図 → 点(重心)。強い順に k 個まで"""
     n, lab, st, _ = cv2.connectedComponentsWithStats((p > .1).astype(np.uint8), 8); out = []
@@ -46,7 +60,7 @@ def points(p, k=6):
 
 def find(F, m, home):
     """コマの列 → コマごとの候補の点。ボールの通る帯だけを調べる"""
-    s = net()
+    net()
     T, H, W = F.shape; L = np.linalg.norm(home - m)
     y0, y1 = int(max(min(m[1], home[1]) - UP * L, 0)), int(min(max(m[1], home[1]) + DOWN * L, H))
     F = F[:, y0:y1]; h, w = F.shape[1:]
@@ -58,7 +72,7 @@ def find(F, m, home):
     for k in range(2, T - 2, n):
         ks = range(k, min(k + n, T - 2))
         X = np.stack([np.concatenate([A[j-2:j+3], still]) for j in ks])
-        with _lock: P = s[0].run(None, {"x": X})[0]
+        P = run(X)
         for j, p in zip(ks, P): C[j] = [(x, y + y0) for x, y in points(p[:h, :w])]
     return C
 

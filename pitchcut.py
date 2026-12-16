@@ -266,6 +266,18 @@ def balls_from(video, ev, m, n=6):
         return 0, len(ev)
 
 
+def check_inputs(videos):
+    """解析の前に、ffmpeg があるか、動画として読めるかを確かめる。だめなら理由を出して終わる"""
+    import shutil, balltrack
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        raise SystemExit("ffmpeg が見つかりません。ffmpeg と ffprobe を PATH に通してください。")
+    for v in videos:
+        try:
+            balltrack.probe(v)
+        except Exception:
+            raise SystemExit(f"{os.path.basename(v)} は動画として読めません。ファイルが壊れているか、映像が入っていません。")
+
+
 def camera_segments(video, move_th=0.5, min_move=4, min_len=20.0):
     """カメラを持ち替え・移動した位置で動画を区切る。返り値: [(t0, t1), ...](動いている最中は除く)。
     キーフレーム(約1秒ごと)だけを 96x96 の白黒で読み、隣どうしの差が大きいキーフレームが
@@ -376,6 +388,8 @@ def detect_pose(video, body, mode, audio_cands, W, H):
         fr = pose_frames(video, body, crop=crop, windows=[seg] if seg else None, label=lab)
         ev, m = mound_filter(motion_events(tracks(fr)))
         out += ev
+        if crop and len(ev) >= 3:   # 位置は、数えた投球全部の真ん中にする(捕球音の候補だけで決めた最初の位置は、ずれることがある)
+            mounds[-1].update(x=round(float(np.median([e["x"] for e in ev]))), y=round(float(np.median([e["y"] for e in ev]))))
         if crop and m:
             # 推定範囲内に投手らしい人物が写っている割合(カメラが大きく動くと下がる)
             tor = m["torso"]
@@ -513,6 +527,7 @@ def main(argv=None):
         a.mode = "audio"
 
     os.makedirs(a.out, exist_ok=True)
+    check_inputs(a.video)
     body = None
     if a.mode != "audio":
         import onnxruntime, rtmlib.tools.base as rb
@@ -574,8 +589,9 @@ def main(argv=None):
                                 pass
                         e["track"] = x
                 import ballnet
-                if ballnet.net(): info["ball_model"] = ballnet.MODEL
-                log(f"    投球の軌跡: {sum(1 for x in tr if x)}/{len(ev)} 球" + (f"(AI は{ballnet.MODEL}号)" if ballnet.net() else ""))
+                used = balltrack.ORDER != "old" and ballnet.net()
+                if used: info["ball_model"] = ballnet.MODEL
+                log(f"    投球の軌跡: {sum(1 for x in tr if x)}/{len(ev)} 球" + (f"(AI は{ballnet.MODEL}号)" if used else ""))
             except Exception as e:
                 log(f"    注意: 投球の軌跡を取れませんでした({e})")
             if body is not None:
