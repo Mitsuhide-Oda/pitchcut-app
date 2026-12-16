@@ -113,7 +113,7 @@ def main():
         "--add-data", f"app{sep}app", "--add-data", f"sheets{sep}sheets", "--add-data", f"models{sep}models",
         "--collect-all", "webview",
         "--collect-all", "rtmlib", "--collect-binaries", "onnxruntime",
-        "--hidden-import", "pitchcut", "--hidden-import", "pitchtype", "--hidden-import", "balltrack", "--hidden-import", "ballnet", "--hidden-import", "mechanics",
+        "--hidden-import", "pitchcut", "--hidden-import", "pitchtype", "--hidden-import", "exchange", "--hidden-import", "balltrack", "--hidden-import", "ballnet", "--hidden-import", "mechanics",
         "pitchcut_app.py"], cwd=HERE)
     dist = os.path.join(HERE, "dist", "pitchcut")
     shutil.copytree(FFMPEG, os.path.join(dist, "ffmpeg"), dirs_exist_ok=True)

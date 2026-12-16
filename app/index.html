@@ -563,6 +563,10 @@ const EN = {
   "前の同じ球種": "Prev", "次の同じ球種": "Next", "確認画面で開く": "Open in review", "表示の言語": "Language", "この大会の記録がありません": "No games in this season",
   "投手 | 右投": "P | Throws R", "投手 | 左投": "P | Throws L", "合計": "Total",
   "この球の動画がありません": "No video for this pitch", "この向きに球種を足す": "Add a pitch type in this direction",
+  "記録を読み込む": "Import records", "確認": "Review", "ファイルが空です": "The file is empty", "記録の行がありません": "No record rows", "文字コードを読めませんでした。UTF-8 の CSV で保存し直してください": "Could not read the text encoding. Save the CSV as UTF-8", "イニング数": "Innings", "CSV を選ぶ": "Choose CSV", "読み込んだ記録はありません": "No records imported", "消す": "Remove", "CSV を保存しました": "CSV saved", "JSON を保存しました": "JSON saved",
+  "記録から球種・コースを入れる": "Fill type and location from records", "まだ入れていない球に、読み込んだ記録の球種とコースを入れます": "Fills pitch type and location from the imported records where still empty",
+  "ほかのソフトで読むための形式。軌跡と投球動作も入ります": "For other software. Includes the ball track and mechanics",
+  "ほかのソフトや表計算で付けた、1球1行の記録(CSV)を読み込みます。\n1行目は見出しで、「日付」と「イニング」は必ず要ります。ほかに 番号・投手・打者名・打者左右・球種・コース番号・結果・備考・試合 が使えます。\n日付とイニングが同じ結果に、上から順に当てます。解析の前に読み込んでも構いません。同じイニングをもう一度読み込むと置き換えます。": "Imports pitch-by-pitch records (CSV, one row per pitch) made in other software or a spreadsheet.\nThe first row is the header; date and inning are required. Also used: number, pitcher, batter, batter_side, type, location, result, note, game.\nRows are matched in order to the result with the same date and inning. You can import before analyzing. Importing the same inning again replaces it.",
   "動画フォルダに新しいイニングの動画を置くと、1分ほどで自動で解析を始めます(1本ずつ)。\nスイッチを入れたときより前からある動画は対象にしません。解析が終わると結果一覧に「自動」の印付きで並びます。": "Put a video of a new inning in the video folder and analysis starts within about a minute, one video at a time.\nVideos that were there before you turned this on are skipped. Finished results are marked Auto in Results.",
   "この下の試合ごとのフォルダを一覧にします\nフォルダ名の先頭が 2026_03_06 なら日付、ファイル名に _1回 があればイニングとして読みます": "Lists the game folders inside this folder.\nA folder name starting with 2026_03_06 is read as the date, and _INN 1 in a file name as the inning.",
   "名前を入れると、結果を投手ごとに分け、球種とコースの候補もその投手の入力から学びます。\n右投/左投で球種の向きを左右反転します": "With a name, results are grouped by pitcher and suggestions are learned from that pitcher's entries only.\nThrowing hand mirrors the pitch type directions.",
@@ -579,7 +583,8 @@ const EN = {
   "フォルダを選ぶ": "Choose folder"
 };
 // 数や名前を含む表示は形で置き換える
-const EN_RE = [[/(\d+)回表/g, "TOP $1"], [/(\d+)回裏/g, "BOT $1"], [/(\d+)回(?![表裏])/g, "INN $1"], [/打席(\d+)球目/g, "PITCH $1 OF PA"],
+const EN_RE = [[/検出(\d+)球\/記録(\d+)[球行]/g, "$1 detected / $2 logged"], [/検出(\d+)球/g, "$1 detected"], [/1行目に(.+)の列がありません/g, "Column missing in the header row: $1"], [/読めない行があります: /g, "Unreadable rows: "], [/(\d+)行目の日付/g, "row $1, date "], [/(\d+)行目のイニング/g, "row $1, inning "],
+  [/打者の左右を読めなかったので空にした行/g, "Batter side left empty in rows"], [/コース番号を読めなかったので空にした行/g, "Location left empty in rows"], [/(\d+)イニング・(\d+)球を読み込みました/g, "Imported $2 pitches in $1 innings"], [/(\d+)回表/g, "TOP $1"], [/(\d+)回裏/g, "BOT $1"], [/(\d+)回(?![表裏])/g, "INN $1"], [/打席(\d+)球目/g, "PITCH $1 OF PA"],
   [/(\d+)球目/g, "#$1"], [/記録 (\d+)/g, "REC $1"], [/(\d+) 球多い/g, "$1 EXTRA"], [/(\d+) 球少ない/g, "$1 SHORT"], [/(\d+) ?球/g, "$1 P"],
   [/(\d+)試合/g, "$1 G"], [/(\d+)番 /g, "#$1 "], [/ ?秒/g, " s"], [/曲がり/g, "BREAK"], [/候補 /g, "Suggest "], [/投手 /g, "P "]];
 const JP = /[\u3040-\u30ff\u3400-\u9fff]/;
@@ -748,6 +753,39 @@ function showForm(folder, item) {
   render();
 }
 
+/* ---------- ほかのソフトの記録 ---------- */
+const REC_HELP = "ほかのソフトや表計算で付けた、1球1行の記録(CSV)を読み込みます。\n1行目は見出しで、「日付」と「イニング」は必ず要ります。ほかに 番号・投手・打者名・打者左右・球種・コース番号・結果・備考・試合 が使えます。\n日付とイニングが同じ結果に、上から順に当てます。解析の前に読み込んでも構いません。同じイニングをもう一度読み込むと置き換えます。";
+async function recordsDialog() {
+  const d = document.createElement("dialog"); d.className = "sdlg"; let changed = false;
+  d.innerHTML = `<div class="ch"><b>記録を読み込む</b>${help(REC_HELP)}<button class="btn x" id="r-x" aria-label="閉じる" title="閉じる">×</button></div><div class="bd">
+    <div id="r-list"></div><p class="msg muted" id="r-msg" style="white-space:pre-line"></p><input type="file" id="r-file" accept=".csv,.txt,.tsv,text/csv" hidden>
+    <div class="acts"><button class="btn" id="r-close">閉じる</button><button class="btn primary" id="r-go">CSV を選ぶ</button></div></div>`;
+  document.body.appendChild(d); trEl(d); d.showModal();
+  const $d = q => d.querySelector(q);
+  const msg = (t, ng) => { $d("#r-msg").textContent = t; $d("#r-msg").classList.toggle("ng", !!ng); };
+  const list = rs => {
+    $d("#r-list").innerHTML = rs.length ? `<table><tr><th>日付</th><th>試合</th><th>イニング数</th><th>球数</th><th></th></tr>${rs.map((x, i) =>
+      `<tr><td>${esc(x.date)}</td><td translate="no">${esc(x.game)}</td><td>${x.innings}</td><td>${x.pitches}</td><td><button class="btn small" data-rd="${i}">消す</button></td></tr>`).join("")}</table>` : `<div class="muted">読み込んだ記録はありません</div>`;
+    $d("#r-list").querySelectorAll("[data-rd]").forEach(b => b.onclick = async () => { const x = rs[+b.dataset.rd];
+      if (!confirm(`${x.date} ${x.game} の読み込んだ記録を消します。確認画面で入れた球種・コースは消えません。`)) return;
+      try { list((await api("/api/records/delete", {date: x.date, game: x.game})).records); changed = true; msg(""); } catch (e) { msg(e.message, true); } });
+  };
+  $d("#r-go").onclick = () => $d("#r-file").click();
+  $d("#r-file").onchange = async e => {
+    const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+    try {
+      if (file.size > 2e7) throw new Error("ファイルが大きすぎます");
+      const url = await new Promise((ok, ng) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ng(new Error("ファイルを読めませんでした")); r.readAsDataURL(file); });
+      const r = await api("/api/records/import", {data: url.split(",")[1] || ""});
+      changed = true; list(r.records); msg([`${r.innings}イニング・${r.pitches}球を読み込みました`, ...r.warn].join("\n"));
+    } catch (e) { msg(e.message, true); }
+  };
+  $d("#r-x").onclick = $d("#r-close").onclick = () => d.close();
+  const g = routeGen;
+  d.addEventListener("close", () => { d.remove(); if (changed && g === routeGen) viewRuns(); });
+  try { list(await api("/api/records")); } catch (e) { msg(e.message, true); }
+}
+
 /* ---------- 結果一覧 ---------- */
 /* ---------- スプレッドシート連携 ---------- */
 let SHEETS = null;   // 設定(url, token, sheet)。結果一覧を開いたときに読む
@@ -793,8 +831,9 @@ async function sheetsSend(body, done) {
 
 async function viewRuns() {
   clearTimeout(timer);
-  $("#main").innerHTML = `<div class="panel"><h2 style="display:flex;align-items:center;gap:12px">結果一覧<button class="btn" id="sheets" style="margin-left:auto">スプレッドシート連携</button></h2><div id="tbl" class="muted">読み込み中…</div></div>`;
+  $("#main").innerHTML = `<div class="panel"><h2 style="display:flex;align-items:center;gap:12px">結果一覧<button class="btn" id="recs" style="margin-left:auto">記録を読み込む</button><button class="btn" id="sheets">スプレッドシート連携</button></h2><div id="tbl" class="muted">読み込み中…</div></div>`;
   $("#sheets").onclick = async () => { await sheetsCfg(); sheetsDialog(); };
+  $("#recs").onclick = recordsDialog;
   const g = routeGen;
   let runs;
   try { runs = await api("/api/runs"); } catch (e) { if (g === routeGen) $("#tbl").textContent = e.message; return; }
@@ -1011,7 +1050,8 @@ function viewHelp() {
 <li><b>Add videos</b>: in the video folder, make one folder per game (e.g. <code>2025_09_12_Opponent</code>) and put one video per inning in it. Put the inning in the file name (e.g. <code>_1回</code>, or <code>_1回表</code> / <code>_1回裏</code> for top / bottom) and it is read automatically.</li>
 <li><b>Analyze</b>: pick an inning under Analyze and press Analyze. With Auto-analyze on, new videos are analyzed one by one.</li>
 <li><b>Review</b>: open a result and enter pitch type and location for each pitch. Input is saved as you go.</li>
-<li><b>Export</b>: CSV saves pitch type and location for each pitch.</li>
+<li><b>Export</b>: CSV saves one row per pitch. JSON is for other software and includes the ball track.</li>
+<li><b>Records</b>: with Import records under Results, pitch-by-pitch records made in other software (CSV) appear on the review screen.</li>
 </ol>
 <h2 id="h-review">Review screen</h2>
 <h3>Video</h3>
@@ -1047,7 +1087,8 @@ function viewHelp() {
 <li><b>動画を置く</b>: 動画フォルダの中に、試合ごとのフォルダ(例: <code>2026_03_06_相手校</code>)を作り、イニングごとの動画を入れます。ファイル名に <code>_1回</code> や <code>_1回裏</code> のようにイニングを入れると、自動で読み取ります。</li>
 <li><b>解析</b>: 「解析」でイニングを選び、「解析する」を押します。「自動で解析」を入れておくと、新しく置いた動画を順に解析します。</li>
 <li><b>確認</b>: 結果一覧から開き、1球ずつ球種とコースを入れます。入力はすぐ保存されます。</li>
-<li><b>書き出し</b>: 「CSV」で、1球ずつの球種とコースを CSV に保存します。</li>
+<li><b>書き出し</b>: 「CSV」で、1球1行の表を保存します。「JSON」はほかのソフトで読むための形式で、軌跡も入ります。</li>
+<li><b>記録</b>: 結果一覧の「記録を読み込む」で、ほかのソフトで付けた1球ごとの記録(CSV)を確認画面に出せます。</li>
 </ol>
 <h2 id="h-review">確認画面</h2>
 <h3>動画</h3>
@@ -1129,12 +1170,17 @@ function viewReview(id, st) {
     saveT = setTimeout(push, 50);   // すぐ送る(ウィンドウを閉じる直前の入力も残るように。順番は send が守る)
   };
   const alive = () => P.filter(p => !p.del);
+  // 読み込んだ記録(ほかのソフトの CSV)。外していない球に、上から順に当てる
+  const REC = st.records || [], N_REC = REC.length || res.n_rec;
+  const recOf = i => REC.length && P[i] && !P[i].del ? REC[noOf(i) - 1] || null : null;
+  // 球数が合っているときだけ、空いている球種とコースを記録から入れられる
+  const fillable = () => REC.length && alive().length === REC.length ? P.filter((p, i) => { const r = recOf(i); return r && ((!p.type && r.type) || (p.cell == null && r.cell != null)); }) : [];
 
   const opp = ((res.videos || [])[0]?.video || "").match(/\d_([^_\d][^_]*)_/)?.[1] || "";
   $("#hdr-run").innerHTML = `<div class="runh">
       <span class="rg">${esc(res.date || job.date || "")}${opp ? " vs " + esc(opp) : ""} <span id="hdr-inn">${esc(job.inning || res.inning || "")}</span></span>
       <span id="badge"></span>
-      <div class="acts"><button class="btn" id="sendsheet" title="このイニングを、スプレッドシート連携で設定したシートに送ります">シートへ送る</button><button class="btn" id="csv">CSV</button></div>
+      <div class="acts"><button class="btn" id="sendsheet" title="このイニングを、スプレッドシート連携で設定したシートに送ります">シートへ送る</button><button class="btn" id="csv">CSV</button><button class="btn" id="json" title="ほかのソフトで読むための形式。軌跡と投球動作も入ります">JSON</button></div>
     </div>`;
   $("#main").innerHTML = `<div class="review">
     <div>
@@ -1339,10 +1385,12 @@ function viewReview(id, st) {
   };
   // 打者の左右: 入れた球はその値、入れていない球は前の球を引き継ぐ
   const batOf = i => {
+    if (P[i].bat) return P[i].bat;
+    const s = recOf(i)?.side; if (s) return s === "両" ? (THROWS === "左" ? "右" : "左") : s;
     for (let j = i; j >= 0; j--) if (P[j].bat) return P[j].bat;
     return "右";
   };
-  const abName = () => "";
+  const abName = i => recOf(i)?.batter || "", recRes = i => recOf(i)?.result || "";
   const drawTypes = () => {
     $("#types").innerHTML = TYPES.map(t => `<option value="${esc(t)}">`).join("");
     $("#typechips").innerHTML = `<div class="tedit">` + TYPES.map((t, k) => {
@@ -1360,8 +1408,9 @@ function viewReview(id, st) {
   let mode = localStorage.getItem("pitchcut.mode") || "list";
   let autoNext = localStorage.getItem("pitchcut.autonext") === "1";
   const drawSummary = () => {
-    const nd = alive().length, m = res.n_rec != null && nd === res.n_rec, d = nd - (res.n_rec ?? 0);
-    $("#badge").innerHTML = `<span class="badge mt${m ? " ok" : ""}">検出 <b>${nd}</b>${res.n_rec == null ? "" : ` / 記録 <b>${res.n_rec}</b> ${m ? "一致" : d > 0 ? d + " 球多い" : -d + " 球少ない"}`}</span>`;
+    const nd = alive().length, m = N_REC != null && nd === N_REC, d = nd - (N_REC ?? 0), fl = fillable();
+    $("#badge").innerHTML = `<span class="badge mt${m ? " ok" : ""}">検出 <b>${nd}</b>${N_REC == null ? "" : ` / 記録 <b>${N_REC}</b> ${m ? "一致" : d > 0 ? d + " 球多い" : -d + " 球少ない"}`}</span>${fl.length ? ` <button class="btn small" id="recfill" title="まだ入れていない球に、読み込んだ記録の球種とコースを入れます">記録から球種・コースを入れる</button>` : ""}`;
+    if (fl.length) $("#recfill").onclick = () => { for (const p of fl) { const r = recOf(P.indexOf(p)); if (!p.type && r.type) { p.type = r.type; addType(r.type); } if (p.cell == null && r.cell != null) p.cell = r.cell; } save(); drawTypes(); draw(); };
     $("#mode input").checked = mode === "single";
   };
   const drawStrip = () => {
@@ -1389,7 +1438,7 @@ function viewReview(id, st) {
     $("#list").innerHTML = `<div class="card">
       <div class="bhead">
         <div><div class="bname">${p.del ? "外した球" : `${noOf(i)}<span class="muted" style="font-weight:400"> / ${alive().length}</span>`}</div>
-          <div class="bsub"><span>${(+p.t).toFixed(1)} 秒</span>${p.added ? `<span class="added">追加</span>` : ""}</div></div>
+          <div class="bsub">${abName(i) || recRes(i) ? `<span translate="no">${esc([abName(i), recRes(i)].filter(Boolean).join("  "))}</span>` : ""}<span>${(+p.t).toFixed(1)} 秒</span>${p.added ? `<span class="added">追加</span>` : ""}</div></div>
         <span class="recpos"><button data-go="-1" ${i ? "" : "disabled"} title="前の球 (Alt+←)" aria-label="前の球">‹</button><button data-go="1" ${i < P.length - 1 ? "" : "disabled"} title="次の球 (Alt+→)" aria-label="次の球">▶</button></span>
       </div>
       <div class="lab">球種 ${help("捕手から見た変化の向きに並んでいます。ボールを箱へドラッグしても選べます\n矢印キーでその向きの球種(↓→ のように同時押しで斜め。もう一度押すと隣へ)\n1〜9 キーでも選べます。点線は候補(Enter で決定)\n空いた向きの + で球種を足せます")}</div>
@@ -1447,7 +1496,7 @@ function viewReview(id, st) {
       const inL = bat !== "左";
       return `<div class="pitch ${i === cur ? "cur" : ""} ${p.del ? "del" : ""}" data-i="${i}">
         <div class="no">${no}</div>
-        <div><div class="who">${esc(abName(i))}</div><div class="meta">${(+p.t).toFixed(1)}秒 ${p.added ? `<span class="added">追加</span>` : ""}</div>
+        <div><div class="who" translate="no">${esc(abName(i))}</div><div class="meta">${recRes(i) ? `<span translate="no">${esc(recRes(i))}</span>&ensp;` : ""}${(+p.t).toFixed(1)}秒 ${p.added ? `<span class="added">追加</span>` : ""}</div>
           <div class="tags"><input list="types" placeholder="${esc(sugType(p) ? "候補 " + sugType(p) : "球種")}" value="${esc(p.type)}" data-f="type">
           <button class="btn small" data-bat title="打者の左右(B キー)。次の打者以降も引き継ぎます" style="${p.bat ? "" : "opacity:.6"}">${bat}打</button>
           </div><div class="course">${co.label ? `<b>${esc(co.label)}</b> <span class="muted">${co.ball}</span>` : `<span class="muted">—</span>`}</div></div>
@@ -1534,18 +1583,26 @@ function viewReview(id, st) {
     sheetsSend({rows, header: SHEET_HEAD, scopes}, t => { note(t); if (SENT !== scope) { SENT = scope; send().catch(save).then(() => note(t)); } });
   };
   $("#csv").onclick = () => {
-    const rows = [["番号", "動画ファイル名", "開始秒", "リリース秒", "打者", "球種", "コース", "ストライク/ボール", "追加"]];
+    const rows = [["番号", "動画ファイル名", "開始秒", "リリース秒", "打者", "球種", "コース", "ストライク/ボール", "追加", "コース番号", "球速(km/h)", "曲がり", "軌跡", "打者名", "結果"]];
     let n = 0;
     P.forEach((p, i) => { if (p.del) return; const b = batOf(i), co = courseOf(p.cell, b);
-      rows.push([++n, p.name, p.start, p.t, b + "打", p.type, co.label, co.ball, p.added ? "手動" : ""]); });
+      rows.push([++n, p.name, p.start, p.t, b + "打", p.type, co.label, co.ball, p.added ? "手動" : "",
+        p.cell == null ? "" : p.cell + 1, sugOf(p)?.kmh ?? trk(p)?.kmh ?? "", sugOf(p)?.bend != null ? Math.round(sugOf(p).bend * 1000) / 10 : "", trk(p) ? (trk(p).part ? "途中まで" : "全部") : "", abName(i), recRes(i)]); });
     const csv = "﻿" + rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(",")).join("\r\n");
-    const name = `pitchcut_${(res.date || job.date || "").replace(/\//g, "")}_${job.inning || res.inning || ""}.csv`;
+    saveFile(csv, "csv");
+  };
+  $("#json").onclick = async () => {
+    try { clearTimeout(saveT); if (dirty) await push(); if (dirty) throw new Error("入力を保存できていないので、書き出せません"); saveFile(JSON.stringify(await api(`/api/runs/${id}/export`), null, 1), "json"); }
+    catch (e) { alert(e.message); }
+  };
+  const saveFile = (text, ext) => {
+    const name = `pitchcut_${(res.date || job.date || "").replace(/\//g, "")}_${job.inning || res.inning || ""}.${ext}`;
     // アプリ版は保存ダイアログで保存。ブラウザで開いているときはダウンロード
-    api("/api/savecsv", {name, csv}).then(r => { if (r.saved) $("#saved").textContent = "CSV を保存しました"; else if (!r.cancel) download(); })
+    api("/api/savecsv", {name, csv: text}).then(r => { if (r.saved) $("#saved").textContent = ext.toUpperCase() + " を保存しました"; else if (!r.cancel) download(); })
       .catch(e => alert(e.message));
     function download() {
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv"}));
+      a.href = URL.createObjectURL(new Blob([text], {type: ext === "csv" ? "text/csv" : "application/json"}));
       a.download = name; a.click();
     }
   };

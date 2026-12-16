@@ -1,0 +1,145 @@
+{
+ "format": "pitchcut",
+ "version": 1,
+ "date": "2026-03-06",
+ "game": "2026_03_06_相手校",
+ "inning": {
+  "number": 1,
+  "half": "bottom"
+ },
+ "pitcher": {
+  "name": "山田 太郎",
+  "throws": "R"
+ },
+ "reviewed": true,
+ "recorded_pitches": 3,
+ "videos": [
+  {
+   "name": "2026_03_06_相手校_1回裏.mov",
+   "rotate": null
+  }
+ ],
+ "pitches": [
+  {
+   "number": 1,
+   "video": "2026_03_06_相手校_1回裏.mov",
+   "time": 12.4,
+   "start": 8.9,
+   "added_by_hand": false,
+   "batter_side": "R",
+   "type": "ストレート",
+   "location": {
+    "number": 13,
+    "row": 3,
+    "column": 3,
+    "strike_zone": true
+   },
+   "track": {
+    "release_time": 12.7,
+    "speed_kmh": 121,
+    "drop": 6.3,
+    "partial": false,
+    "points": [
+     [12.734, 0.1, 0.55],
+     [12.767, 0.1462, 0.5494],
+     [12.801, 0.1923, 0.5496],
+     [12.834, 0.2385, 0.5506],
+     [12.867, 0.2846, 0.5524],
+     [12.901, 0.3308, 0.555],
+     [12.934, 0.3769, 0.5584],
+     [12.967, 0.4231, 0.5626],
+     [13.001, 0.4692, 0.5676],
+     [13.034, 0.5154, 0.5734],
+     [13.067, 0.5615, 0.58],
+     [13.101, 0.6077, 0.5874],
+     [13.134, 0.6538, 0.5956],
+     [13.167, 0.7, 0.6046]
+    ]
+   },
+   "mechanics": {
+    "hand_height_top": 0.74,
+    "elbow_height_landing": -0.2,
+    "hand_height_release": 0.4,
+    "stride": 0.6
+   },
+   "record": {
+    "pitcher": "山田 太郎",
+    "batter": "佐藤",
+    "batter_side": "R",
+    "type": "ストレート",
+    "location": 13,
+    "result": "見逃しストライク",
+    "note": null
+   }
+  },
+  {
+   "number": 2,
+   "video": "2026_03_06_相手校_1回裏.mov",
+   "time": 27.1,
+   "start": 23.6,
+   "added_by_hand": false,
+   "batter_side": "R",
+   "type": "スライダー",
+   "location": {
+    "number": 24,
+    "row": 5,
+    "column": 4,
+    "strike_zone": false
+   },
+   "track": {
+    "release_time": 27.4,
+    "speed_kmh": 108,
+    "drop": null,
+    "partial": true,
+    "points": [
+     [27.434, 0.1, 0.55],
+     [27.467, 0.1462, 0.5494],
+     [27.501, 0.1923, 0.5496],
+     [27.534, 0.2385, 0.5506],
+     [27.567, 0.2846, 0.5524],
+     [27.601, 0.3308, 0.555],
+     [27.634, 0.3769, 0.5584],
+     [27.667, 0.4231, 0.5626],
+     [27.701, 0.4692, 0.5676],
+     [27.734, 0.5154, 0.5734]
+    ]
+   },
+   "mechanics": null,
+   "record": {
+    "pitcher": "山田 太郎",
+    "batter": "佐藤",
+    "batter_side": "R",
+    "type": "スライダー",
+    "location": 24,
+    "result": "空振り",
+    "note": null
+   }
+  },
+  {
+   "number": 3,
+   "video": "2026_03_06_相手校_1回裏.mov",
+   "time": 41.8,
+   "start": 38.3,
+   "added_by_hand": true,
+   "batter_side": "L",
+   "type": "カーブ",
+   "location": {
+    "number": 17,
+    "row": 4,
+    "column": 2,
+    "strike_zone": true
+   },
+   "track": null,
+   "mechanics": null,
+   "record": {
+    "pitcher": "山田 太郎",
+    "batter": "鈴木",
+    "batter_side": "L",
+    "type": "カーブ",
+    "location": 17,
+    "result": "ゴロ",
+    "note": "二ゴロ"
+   }
+  }
+ ]
+}

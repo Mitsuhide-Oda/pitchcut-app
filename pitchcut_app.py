@@ -16,6 +16,7 @@ FROZEN = getattr(sys, "frozen", False)
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))     # app/ と models/ のある場所
 EXE_DIR = os.path.dirname(sys.executable) if FROZEN else HERE                  # 同梱の ffmpeg を探す場所
 from datadir import DATA, RUNS
+import exchange
 CONFIG = os.path.join(DATA, "config.json")
 VIDEO_EXT = (".mov", ".mp4", ".m4v", ".avi", ".mkv")
 ZEN = str.maketrans("０１２３４５６７８９", "0123456789")
@@ -237,6 +238,32 @@ def auto_loop():
             print("自動解析:", e, flush=True)
 
 
+# ---------- ほかのソフトの記録 ----------
+REC_PATH = os.path.join(DATA, "records.json")
+
+
+def all_records():
+    r = read_json(REC_PATH)
+    return (r.get("innings") if isinstance(r, dict) else None) or []
+
+
+def job_folder(job):
+    return os.path.basename(os.path.dirname((job.get("paths") or [""])[0]))
+
+
+def records_of(job, recs=None):
+    return exchange.find_records(all_records() if recs is None else recs, job.get("date", ""), job.get("inning", ""), job_folder(job), job.get("pitcher") or "")
+
+
+def records_brief():
+    """読み込んだ記録を、試合ごとにまとめた一覧(新しい順)"""
+    out = {}
+    for x in all_records():
+        g = out.setdefault((x["date"], x["game"]), {"date": x["date"], "game": x["game"], "innings": 0, "pitches": 0})
+        g["innings"] += 1; g["pitches"] += len(x["rows"])
+    return [out[k] for k in sorted(out, reverse=True)]
+
+
 # ---------- 解析ジョブ ----------
 def start_job(p):
     paths = p["paths"]
@@ -277,6 +304,7 @@ def job_state(jid):
     st["log"] = [l for l in lines if not l.startswith("load ") and "onnxruntime" not in l][-60:]
     st["result"] = read_json(os.path.join(out, "result.json"))
     st["review"] = read_json(os.path.join(out, "review.json"))
+    st["records"] = records_of(st["job"])
     j = JOBS.get(jid)
     if j and j["proc"].poll() is None:
         st["status"] = "running"
@@ -306,12 +334,14 @@ def run_brief(jid):
     hit = LIST_CACHE.get(jid)
     if not hit or hit[0] != key:
         r = read_json(os.path.join(out, "result.json"))
-        hit = (key, {"job": read_json(os.path.join(out, "job.json")) or {},
+        rv = read_json(os.path.join(out, "review.json")) or {} if key[2] else {}
+        n = sum(1 for p in rv.get("pitches", (r or {}).get("pitches", [])) if not p.get("del"))
+        hit = (key, {"job": read_json(os.path.join(out, "job.json")) or {}, "n": n,
                      "result": {"summary": r.get("summary", ""), "match": r.get("match")} if r else None,
                      "review": bool(key[2]), "log": bool(key[3] and key[3][1])})
         LIST_CACHE[jid] = hit
     b = hit[1]
-    st = {"id": jid, "job": b["job"], "result": b["result"], "review": b["review"]}
+    st = {"id": jid, "job": b["job"], "result": b["result"], "review": b["review"], "n": b["n"]}
     j = JOBS.get(jid)
     if j and j["proc"].poll() is None:
         st["status"] = "running"
@@ -326,16 +356,19 @@ def list_runs():
     out = []
     if not os.path.isdir(RUNS):
         return out
+    recs = all_records()
     for jid in sorted(os.listdir(RUNS), reverse=True):
         st = run_brief(jid)
         if not st:
             continue
         j, r = st["job"], st["result"] or {}
+        rec = len(records_of(j, recs)) if recs and r else 0
+        if rec: r = {"summary": f"検出{st['n']}球/記録{rec}球", "match": rec == st["n"]}
         out.append({"id": jid, "status": st["status"], "date": j.get("date", ""), "inning": j.get("inning", ""),
                     "files": [os.path.basename(x) for x in j.get("paths", [])], "summary": r.get("summary", ""),
                     "match": r.get("match"), "reviewed": bool(st["review"]), "auto": bool(j.get("auto")),
                     "pitcher": j.get("pitcher") or "", "stopped": bool(j.get("stopped")),
-                    "folder": os.path.basename(os.path.dirname((j.get("paths") or [""])[0]))})
+                    "folder": job_folder(j)})
     return out
 
 
@@ -437,8 +470,15 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(list_runs())
             if u.path == "/api/auto":
                 return self.send_json(auto_cfg())
+            if u.path == "/api/records":
+                return self.send_json(records_brief())
             if u.path == "/api/game":
                 return self.send_json(game_mech(q["date"]))
+            m = re.match(r"^/api/runs/([\w]+)/export$", u.path)   # 外向けの形(docs/FORMAT.md)
+            if m:
+                st = job_state(m.group(1))
+                if not st or st["status"] != "done": return self.send_json({"error": "not found"}, 404)
+                return self.send_json(exchange.export_inning(st, job_folder(st["job"]), st["records"]))
             m = re.match(r"^/api/runs/([\w]+)$", u.path)
             if m:
                 st = job_state(m.group(1))
@@ -496,6 +536,15 @@ class H(BaseHTTPRequestHandler):
                 if on and not c.get("on"): c["since"] = time.time()   # 入れ直したら、その時から後に置いた動画だけ
                 c["on"] = on; write_json(AUTO_PATH, c)
                 return self.send_json(c)
+            if u.path == "/api/records/import":   # {data: CSV の中身(base64)}
+                import base64
+                new, warn = exchange.parse_records(base64.b64decode(self.body().get("data") or ""))
+                with FILES: write_json(REC_PATH, {"version": 1, "innings": exchange.merge_records(all_records(), new)}, indent=1)
+                return self.send_json({"innings": len(new), "pitches": sum(len(x["rows"]) for x in new), "warn": warn, "records": records_brief()})
+            if u.path == "/api/records/delete":
+                p = self.body()
+                with FILES: write_json(REC_PATH, {"version": 1, "innings": [x for x in all_records() if (x["date"], x["game"]) != (p.get("date"), p.get("game"))]}, indent=1)
+                return self.send_json({"records": records_brief()})
             if u.path == "/api/pickfolder":
                 d = pick_folder()
                 if d:
@@ -508,7 +557,8 @@ class H(BaseHTTPRequestHandler):
                 import webview
                 p = self.body()
                 r = WINDOW.create_file_dialog(webview.SAVE_DIALOG, directory=os.path.expanduser("~/Documents"),
-                                              save_filename=p.get("name") or "pitchcut.csv", file_types=("CSV (*.csv)",))
+                                              save_filename=p.get("name") or "pitchcut.csv",
+                                              file_types=("JSON (*.json)",) if str(p.get("name")).endswith(".json") else ("CSV (*.csv)",))
                 path = r if isinstance(r, str) else (r[0] if r else None)
                 if not path:
                     return self.send_json({"saved": False, "cancel": True})
@@ -516,7 +566,7 @@ class H(BaseHTTPRequestHandler):
                     with open(path, "w", encoding="utf-8", newline="") as f:
                         f.write(p.get("csv", ""))
                 except PermissionError:
-                    raise ValueError("CSV を保存できませんでした。同じ名前の CSV を Excel などで開いていれば、閉じてからもう一度保存してください")
+                    raise ValueError("保存できませんでした。同じ名前のファイルを Excel などで開いていれば、閉じてからもう一度保存してください")
                 return self.send_json({"saved": True, "path": path})
             m = re.match(r"^/api/runs/([\w]+)/review$", u.path)
             if m and os.path.isdir(os.path.join(RUNS, m.group(1))):
