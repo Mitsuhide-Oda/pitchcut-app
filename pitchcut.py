@@ -528,6 +528,7 @@ def main(argv=None):
 
     os.makedirs(a.out, exist_ok=True)
     check_inputs(a.video)
+    if a.device == "cpu": os.environ["PITCHCUT_BALL_CPU"] = "1"   # ボールを探す AI も CPU で動かす
     body = None
     if a.mode != "audio":
         import onnxruntime, rtmlib.tools.base as rb

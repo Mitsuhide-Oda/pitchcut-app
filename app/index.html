@@ -562,7 +562,21 @@ const EN = {
   "コースを入れたら次の球へ": "Next pitch after choosing a location", "前の球": "Previous pitch", "次の球": "Next pitch", "閉じる": "Close",
   "前の同じ球種": "Prev", "次の同じ球種": "Next", "確認画面で開く": "Open in review", "表示の言語": "Language", "この大会の記録がありません": "No games in this season",
   "投手 | 右投": "P | Throws R", "投手 | 左投": "P | Throws L", "合計": "Total",
-  "この球の動画がありません": "No video for this pitch", "この向きに球種を足す": "Add a pitch type in this direction"
+  "この球の動画がありません": "No video for this pitch", "この向きに球種を足す": "Add a pitch type in this direction",
+  "動画フォルダに新しいイニングの動画を置くと、1分ほどで自動で解析を始めます(1本ずつ)。\nスイッチを入れたときより前からある動画は対象にしません。解析が終わると結果一覧に「自動」の印付きで並びます。": "Put a video of a new inning in the video folder and analysis starts within about a minute, one video at a time.\nVideos that were there before you turned this on are skipped. Finished results are marked Auto in Results.",
+  "この下の試合ごとのフォルダを一覧にします\nフォルダ名の先頭が 2026_03_06 なら日付、ファイル名に _1回 があればイニングとして読みます": "Lists the game folders inside this folder.\nA folder name starting with 2026_03_06 is read as the date, and _INN 1 in a file name as the inning.",
+  "名前を入れると、結果を投手ごとに分け、球種とコースの候補もその投手の入力から学びます。\n右投/左投で球種の向きを左右反転します": "With a name, results are grouped by pitcher and suggestions are learned from that pitcher's entries only.\nThrowing hand mirrors the pitch type directions.",
+  "分かれば入れると、検出数と比べて一致・不一致を出します。空欄なら検出だけ": "If you know the number of pitches, the result is checked against it. Leave blank to detect only.",
+  "骨格推定を動かす装置。GPU は CPU の約1.6倍速い": "Device used for pose estimation. GPU is about 1.6 times as fast as CPU.",
+  "横向きで撮って縦長で保存された動画の向き。普段は自動": "Rotation for videos shot sideways but saved as portrait. Normally Auto.",
+  "スプレッドシートに付けた受け口(Apps Script)へ、1球ごとの行を送ります。受け口の作り方はヘルプの「スプレッドシート連携」にあります。同じ球をもう一度送ると、前に書いた行を上書きします。": "Sends one row per pitch to the receiver (Apps Script) attached to your spreadsheet. See Google Sheets in Help for setup. Sending the same pitch again overwrites its row.",
+  "点は1球ずつ、緑の線はイニングごとの真ん中の値(3球以上あるイニングだけ)。\n同じ試合の中で比べてください。撮影位置が違う試合どうしは比べられません。\n体の大きさで割った値なので、単位はありません。点を押すと、そのイニングの確認画面を開きます。": "Each dot is a pitch; the green line is the median of each inning (innings with 3 or more).\nCompare within one game only: camera positions differ between games.\nValues are divided by body size, so they have no unit. Click a dot to open that inning.",
+  "5分の動画で GPU 約3〜5分、CPU 約5〜9分\nページを閉じても解析は続きます": "A 5-minute video takes about 3–5 min on GPU, 5–9 min on CPU.\nAnalysis continues if you close this page.",
+  "先頭9つがキー 1〜9。向きは右投手を捕手から見たもの。確認画面の箱の + からも足せます": "The first nine are keys 1–9. Directions are for a right-hander seen from the catcher. You can also add types with + on the review screen.",
+  "捕手から見た変化の向きに並んでいます。ボールを箱へドラッグしても選べます\n矢印キーでその向きの球種(↓→ のように同時押しで斜め。もう一度押すと隣へ)\n1〜9 キーでも選べます。点線は候補(Enter で決定)\n空いた向きの + で球種を足せます": "Arranged by direction of break as seen from the catcher. You can also drag the ball onto a box.\nArrow keys pick that direction (hold two for diagonals, press again for the next type).\nKeys 1–9 work too. A dashed box is a suggestion (Enter to accept).\nUse + in an empty direction to add a type.",
+  "打者の左右は前の球の設定を引き継ぎます(B キーで切替)\nコースは捕手から見た向き。太枠の内側がストライク、薄い緑の行は高さの候補": "The batter side carries over from the previous pitch (B to switch).\nLocations are seen from the catcher. Inside the thick frame is a strike; the pale green row is a height suggestion.",
+  "動画フォルダが見つかりません": "Video folder not found",
+  "フォルダを選ぶ": "Choose folder"
 };
 // 数や名前を含む表示は形で置き換える
 const EN_RE = [[/(\d+)回表/g, "TOP $1"], [/(\d+)回裏/g, "BOT $1"], [/(\d+)回(?![表裏])/g, "INN $1"], [/打席(\d+)球目/g, "PITCH $1 OF PA"],
@@ -588,6 +602,7 @@ new MutationObserver(ms => { if (LANG !== "en") return;
     else if (m.type === "attributes") { const v0 = m.target.getAttribute(m.attributeName); if (v0) { const v = trS(v0); if (v !== v0) m.target.setAttribute(m.attributeName, v); } }
     else m.addedNodes.forEach(trEl);
   } }).observe(document.body, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: TR_ATTR});
+trEl(document.body);   // 初めから画面にある文字(上の見出しなど)
 document.querySelectorAll(".lang button").forEach(b => { b.classList.toggle("on", b.dataset.lang === LANG);
   b.onclick = () => { if (b.dataset.lang === LANG) return; localStorage.setItem("pitchcut.lang", b.dataset.lang); location.reload(); }; });
 const L2 = (ja, en) => LANG === "en" ? en : ja;   // 言語ごとに文が違うところ(ヘルプなど)
@@ -705,7 +720,7 @@ function showForm(folder, item) {
     </div>
     <details style="margin-top:14px"><summary>詳細設定</summary>
       <div class="form" style="margin-top:8px">
-        <label>処理${help("骨格推定を動かす装置。GPU は CPU の約2倍速い")}</label><select class="inp" id="f-dev">${[["auto", "自動(GPUがあればGPU)"], ["dml", "GPU"], ["cpu", "CPU"]].map(([k, v]) => `<option value="${k}" ${st.device === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+        <label>処理${help("骨格推定を動かす装置。GPU は CPU の約1.6倍速い")}</label><select class="inp" id="f-dev">${[["auto", "自動(GPUがあればGPU)"], ["dml", "GPU"], ["cpu", "CPU"]].map(([k, v]) => `<option value="${k}" ${st.device === k ? "selected" : ""}>${v}</option>`).join("")}</select>
         <label>回転${help("横向きで撮って縦長で保存された動画の向き。普段は自動")}</label><select class="inp" id="f-rot">${[["auto", "自動"], ["ccw", "左に90°"], ["cw", "右に90°"], ["none", "回さない"]].map(([k, v]) => `<option value="${k}" ${st.rotate === k ? "selected" : ""}>${v}</option>`).join("")}</select>
       </div></details>
     <div style="margin-top:18px;display:flex;gap:12px;align-items:center">
@@ -893,7 +908,7 @@ function viewProgress(id, st) {
     <div class="log" id="log">${esc(st.log.join("\n")) || "起動中…"}</div>
     <div style="margin-top:12px;display:flex;gap:8px">
       ${st.status === "running" ? `<button class="btn" id="stop">中止</button>` : `<a class="btn" href="#new">戻る</a>`}
-      ${st.status === "running" ? `<span style="align-self:center">${help("5分の動画で GPU 約2分、CPU 約4分\nページを閉じても解析は続きます")}</span>` : ""}
+      ${st.status === "running" ? `<span style="align-self:center">${help("5分の動画で GPU 約3〜5分、CPU 約5〜9分\nページを閉じても解析は続きます")}</span>` : ""}
     </div></div>`;
   const lg = $("#log"); lg.scrollTop = keep ?? lg.scrollHeight;
   const stop = $("#stop"); if (stop) stop.onclick = () => api(`/api/runs/${id}/stop`, {});
