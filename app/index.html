@@ -449,6 +449,11 @@ nav a.on{background:none;font-weight:500;border-bottom-color:var(--acc)}
 .runh{display:flex;align-items:center;gap:14px;height:100%}
 .runh .rg{font-size:13px;color:var(--sub);white-space:nowrap}
 .runh .acts{display:flex;gap:8px}
+.xwrap{position:relative}
+.xmenu{position:absolute;right:0;top:calc(100% + 4px);z-index:40;min-width:140px;background:#fff;border:1px solid var(--line);border-radius:var(--r)}
+.xmenu button{display:block;width:100%;height:36px;padding:0 14px;border:0;background:none;text-align:left;font:inherit;cursor:pointer;white-space:nowrap}
+.xmenu button:hover,.xmenu button:focus-visible{background:#f1f1ef}
+.xmenu[hidden]{display:none}
 .badge.mt{padding:3px 8px;font-size:13px;font-weight:500;color:var(--sub);border-color:var(--bd);white-space:nowrap}
 .badge.mt b{font-family:var(--num);font-weight:400}
 .badge.mt.ok{color:var(--acc);border-color:var(--acc)}
@@ -536,6 +541,8 @@ const copyText = async t => {
 let LANG = localStorage.getItem("pitchcut.lang") === "en" ? "en" : "ja";
 document.documentElement.lang = LANG;
 const EN = {
+  "1球ずつ": "One file per pitch", "1本につなぐ": "Joined into one file", "動画を書き出しました": "Videos saved", "書き出しを止めました": "Export stopped", "書き出す球がありません": "No pitches to export",
+  "投球だけの動画を「ビデオ」フォルダに書き出します。外した球は入りません": "Saves video of the pitches only to your Videos folder. Removed pitches are left out.",
   "解析": "Analyze", "結果一覧": "Results", "投手": "Pitchers", "ヘルプ": "Help", "自動で解析": "Auto-analyze", "一球毎": "One pitch",
   "設定": "Settings", "シート用にコピー": "Copy for sheet", "CSV 書き出し": "CSV", "シートへ送る": "Send to sheet", "スプレッドシート連携": "Google Sheets", "つないで保存": "Connect and save", "ウェブアプリの URL": "Web app URL", "合言葉": "Passphrase", "書き込むシート": "Sheet to write to", "受け口のコードをコピー": "Copy receiver code", "検出": "DETECTED", "記録": "LOGGED", "一致": "MATCH",
   "球種": "PITCH TYPE", "コース": "LOCATION", "結果": "RESULT", "打球方向": "DIRECTION", "打球性質": "CONTACT", "備考": "NOTE",
@@ -583,7 +590,7 @@ const EN = {
   "フォルダを選ぶ": "Choose folder"
 };
 // 数や名前を含む表示は形で置き換える
-const EN_RE = [[/検出(\d+)球\/記録(\d+)[球行]/g, "$1 detected / $2 logged"], [/検出(\d+)球/g, "$1 detected"], [/1行目に(.+)の列がありません/g, "Column missing in the header row: $1"], [/読めない行があります: /g, "Unreadable rows: "], [/(\d+)行目の日付/g, "row $1, date "], [/(\d+)行目のイニング/g, "row $1, inning "],
+const EN_RE = [[/^中止 (\d+)\/(\d+)$/, "Stop $1/$2"], [/^元の動画が見つかりません: /, "Original video not found: "], [/^動画を書き出せませんでした/, "Could not export the video"], [/^動画をつなげませんでした/, "Could not join the videos"], [/検出(\d+)球\/記録(\d+)[球行]/g, "$1 detected / $2 logged"], [/検出(\d+)球/g, "$1 detected"], [/1行目に(.+)の列がありません/g, "Column missing in the header row: $1"], [/読めない行があります: /g, "Unreadable rows: "], [/(\d+)行目の日付/g, "row $1, date "], [/(\d+)行目のイニング/g, "row $1, inning "],
   [/打者の左右を読めなかったので空にした行/g, "Batter side left empty in rows"], [/コース番号を読めなかったので空にした行/g, "Location left empty in rows"], [/(\d+)イニング・(\d+)球を読み込みました/g, "Imported $2 pitches in $1 innings"], [/(\d+)回表/g, "TOP $1"], [/(\d+)回裏/g, "BOT $1"], [/(\d+)回(?![表裏])/g, "INN $1"], [/打席(\d+)球目/g, "PITCH $1 OF PA"],
   [/(\d+)球目/g, "#$1"], [/記録 (\d+)/g, "REC $1"], [/(\d+) 球多い/g, "$1 EXTRA"], [/(\d+) 球少ない/g, "$1 SHORT"], [/(\d+) ?球/g, "$1 P"],
   [/(\d+)試合/g, "$1 G"], [/(\d+)番 /g, "#$1 "], [/ ?秒/g, " s"], [/曲がり/g, "BREAK"], [/候補 /g, "Suggest "], [/投手 /g, "P "]];
@@ -1050,7 +1057,7 @@ function viewHelp() {
 <li><b>Add videos</b>: in the video folder, make one folder per game (e.g. <code>2025_09_12_Opponent</code>) and put one video per inning in it. Put the inning in the file name (e.g. <code>_1回</code>, or <code>_1回表</code> / <code>_1回裏</code> for top / bottom) and it is read automatically.</li>
 <li><b>Analyze</b>: pick an inning under Analyze and press Analyze. With Auto-analyze on, new videos are analyzed one by one.</li>
 <li><b>Review</b>: open a result and enter pitch type and location for each pitch. Input is saved as you go.</li>
-<li><b>Export</b>: CSV saves one row per pitch. JSON is for other software and includes the ball track.</li>
+<li><b>Export</b>: CSV saves one row per pitch. JSON is for other software and includes the ball track. Video saves the pitches only, one file per pitch or joined into one, to the pitchcut folder in Videos.</li>
 <li><b>Records</b>: with Import records under Results, pitch-by-pitch records made in other software (CSV) appear on the review screen.</li>
 </ol>
 <h2 id="h-review">Review screen</h2>
@@ -1087,7 +1094,7 @@ function viewHelp() {
 <li><b>動画を置く</b>: 動画フォルダの中に、試合ごとのフォルダ(例: <code>2026_03_06_相手校</code>)を作り、イニングごとの動画を入れます。ファイル名に <code>_1回</code> や <code>_1回裏</code> のようにイニングを入れると、自動で読み取ります。</li>
 <li><b>解析</b>: 「解析」でイニングを選び、「解析する」を押します。「自動で解析」を入れておくと、新しく置いた動画を順に解析します。</li>
 <li><b>確認</b>: 結果一覧から開き、1球ずつ球種とコースを入れます。入力はすぐ保存されます。</li>
-<li><b>書き出し</b>: 「CSV」で、1球1行の表を保存します。「JSON」はほかのソフトで読むための形式で、軌跡も入ります。</li>
+<li><b>書き出し</b>: 「CSV」で、1球1行の表を保存します。「JSON」はほかのソフトで読むための形式で、軌跡も入ります。「動画」で、投球だけの動画を1球ずつ、または1本につないで、「ビデオ」の pitchcut フォルダに保存します。</li>
 <li><b>記録</b>: 結果一覧の「記録を読み込む」で、ほかのソフトで付けた1球ごとの記録(CSV)を確認画面に出せます。</li>
 </ol>
 <h2 id="h-review">確認画面</h2>
@@ -1180,7 +1187,7 @@ function viewReview(id, st) {
   $("#hdr-run").innerHTML = `<div class="runh">
       <span class="rg">${esc(res.date || job.date || "")}${opp ? " vs " + esc(opp) : ""} <span id="hdr-inn">${esc(job.inning || res.inning || "")}</span></span>
       <span id="badge"></span>
-      <div class="acts"><button class="btn" id="sendsheet" title="このイニングを、スプレッドシート連携で設定したシートに送ります">シートへ送る</button><button class="btn" id="csv">CSV</button><button class="btn" id="json" title="ほかのソフトで読むための形式。軌跡と投球動作も入ります">JSON</button></div>
+      <div class="acts"><button class="btn" id="sendsheet" title="このイニングを、スプレッドシート連携で設定したシートに送ります">シートへ送る</button><button class="btn" id="csv">CSV</button><span class="xwrap"><button class="btn" id="clips" aria-haspopup="menu" title="投球だけの動画を「ビデオ」フォルダに書き出します。外した球は入りません">動画</button><div class="xmenu" id="clipmenu" role="menu" hidden><button role="menuitem" data-one="">1球ずつ</button><button role="menuitem" data-one="1">1本につなぐ</button></div></span><button class="btn" id="json" title="ほかのソフトで読むための形式。軌跡と投球動作も入ります">JSON</button></div>
     </div>`;
   $("#main").innerHTML = `<div class="review">
     <div>
@@ -1582,6 +1589,28 @@ function viewReview(id, st) {
     const scopes = SENT && SENT !== scope ? [scope, SENT] : [scope];
     sheetsSend({rows, header: SHEET_HEAD, scopes}, t => { note(t); if (SENT !== scope) { SENT = scope; send().catch(save).then(() => note(t)); } });
   };
+  // 投球だけの動画の書き出し。進み具合をボタンに出し、書き出し中に押すと止める
+  const clipBtn = $("#clips"), clipMenu = $("#clipmenu");
+  let clipBusy = false;
+  const clipShow = s => { clipBusy = !!s.busy; clipBtn.textContent = s.busy ? `中止 ${s.done}/${s.total}` : "動画"; };
+  const clipPoll = async () => {
+    let s;
+    try { s = await api(`/api/runs/${id}/clips`); } catch (e) { s = null; }
+    if (!clipBtn.isConnected) return;
+    if (s) clipShow(s);
+    if (!s || s.busy) return void setTimeout(clipPoll, 700);
+    if (s.error) alert(s.error); else note(s.stopped ? "書き出しを止めました" : "動画を書き出しました");
+  };
+  clipBtn.onclick = e => { e.stopPropagation(); if (clipBusy) api(`/api/runs/${id}/clips`, {stop: true}).catch(() => {}); else clipMenu.hidden = !clipMenu.hidden; };
+  clipMenu.onclick = async e => {
+    const b = e.target.closest("button"); if (!b) return;
+    clipMenu.hidden = true;
+    const items = P.map((p, i) => p.del ? null : {name: p.name, t: p.t, start: p.start, label: [p.type, abName(i), recRes(i)].filter(Boolean).join("_")}).filter(Boolean);
+    try { clipShow(await api(`/api/runs/${id}/clips`, {items, one: !!b.dataset.one, title: [(res.date || job.date || "").replace(/\//g, ""), opp, job.inning || res.inning].filter(Boolean).join("_")})); clipPoll(); }
+    catch (err) { alert(err.message); }
+  };
+  document.addEventListener("click", function shut(e) { if (!clipMenu.isConnected) return document.removeEventListener("click", shut); if (!e.target.closest(".xwrap")) clipMenu.hidden = true; });
+  api(`/api/runs/${id}/clips`).then(s => { if (s.busy && clipBtn.isConnected) { clipShow(s); clipPoll(); } }).catch(() => {});
   $("#csv").onclick = () => {
     const rows = [["番号", "動画ファイル名", "開始秒", "リリース秒", "打者", "球種", "コース", "ストライク/ボール", "追加", "コース番号", "球速(km/h)", "曲がり", "軌跡", "打者名", "結果"]];
     let n = 0;

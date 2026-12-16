@@ -479,6 +479,10 @@ class H(BaseHTTPRequestHandler):
                 st = job_state(m.group(1))
                 if not st or st["status"] != "done": return self.send_json({"error": "not found"}, 404)
                 return self.send_json(exchange.export_inning(st, job_folder(st["job"]), st["records"]))
+            m = re.match(r"^/api/runs/([\w]+)/clips$", u.path)
+            if m:
+                import clips
+                return self.send_json(clips.STATE.get(m.group(1)) or {"busy": False})
             m = re.match(r"^/api/runs/([\w]+)$", u.path)
             if m:
                 st = job_state(m.group(1))
@@ -590,6 +594,17 @@ class H(BaseHTTPRequestHandler):
                 with FILES:
                     write_json(jp, {**(read_json(jp) or {}), "inning": inn, "pitcher": str(p.get("pitcher") or "").strip()}, indent=1)
                 return self.send_json({"ok": True, "inning": inn})
+            m = re.match(r"^/api/runs/([\w]+)/clips$", u.path)
+            if m:   # 投球だけの動画を書き出す。{items: [{name, t, start, label}], one, title} か {stop}
+                import clips
+                jid = m.group(1); p = self.body()
+                if p.get("stop"):
+                    clips.stop(jid); return self.send_json(clips.STATE.get(jid) or {"busy": False})
+                res = read_json(os.path.join(RUNS, jid, "result.json"))
+                if not res:
+                    return self.send_json({"error": "not found"}, 404)
+                return self.send_json(clips.start(jid, os.path.join(RUNS, jid), res.get("videos", []), p.get("items") or [],
+                                                  bool(p.get("one")), p.get("title"), os.startfile))
             m = re.match(r"^/api/runs/([\w]+)/delete$", u.path)
             if m and os.path.isdir(os.path.join(RUNS, m.group(1))):
                 j = JOBS.get(m.group(1))
@@ -725,6 +740,7 @@ def already_running(port, a):
 def open_window(url):
     """専用ウィンドウで開く。閉じたら終了。pywebview / WebView2 が無ければ False"""
     global WINDOW
+    import clips
     try:
         import webview
     except ImportError:
@@ -734,6 +750,8 @@ def open_window(url):
 
     def closing():
         if running_jobs() and not WINDOW.create_confirmation_dialog("pitchcut", "解析中です。終了すると解析は中止されます。終了しますか?"):
+            return False
+        if clips.busy() and not WINDOW.create_confirmation_dialog("pitchcut", "動画を書き出しています。終了すると書き出しは中止されます。終了しますか?"):
             return False
         return True
     WINDOW.events.closing += closing
@@ -747,6 +765,7 @@ def open_window(url):
         time.sleep(0.05)
     for j in running_jobs():
         kill_tree(j["proc"])
+    clips.stop_all()
     return True
 
 
