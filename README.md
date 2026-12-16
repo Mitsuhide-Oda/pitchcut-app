@@ -116,6 +116,8 @@ python -m venv .venv
 
 いつものブラウザで開きたいときは `--browser` を付けます。
 
+ボールを探す AI は、小さくて速い1号(既定)と、大きくて重い2号が入っています。`--ball 2` を付けると2号で解析します。
+
 rtmlib を依存なしで入れるのは、rtmlib が CPU 版の onnxruntime を一緒に入れてしまい、GPU 版(onnxruntime-directml)と競合するためです。
 
 コマンドラインだけで解析することもできます。
