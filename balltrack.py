@@ -440,7 +440,7 @@ def track_pitches(video, times, rotate, mounds, log=None, known=(), ai=True):
     ai = ai and ORDER != "old"
     if ai and ballnet.net() is None:
         ai = False
-        if log: log(f"    注意: ボールを探す AI を使えないので、これまでの方法だけで探します({ballnet.error()})")
+        if log and ballnet.error(): log(f"    注意: ボールを探す AI を使えないので、これまでの方法だけで探します({ballnet.error()})")
     where = [mound_index(mounds, t) for t in times]
     for mi in sorted(set(where)):
         m = np.array([mounds[mi]["x"], mounds[mi]["y"]], float) * scale_of(*size[:2])

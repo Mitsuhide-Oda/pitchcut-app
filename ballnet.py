@@ -1,6 +1,6 @@
 """自前で学習した AI で、コマごとのボールの候補を出す。学習は pitchcut-ml。
 1号(小さくて速い。既定)と 2号(WASB の構造。3〜4倍重い)があり、環境変数 PITCHCUT_BALL=2 で 2号に切り替わる。
-学習し直したら、assets の同じ名前のファイルを差し替える"""
+学習し直したら、assets の同じ名前のファイルを差し替える。ファイルがなければ AI は使わない"""
 import os, sys, threading
 import cv2
 import numpy as np
@@ -18,8 +18,10 @@ def net():
     with _lock:
         if "s" not in _net:
             try:
-                import onnxruntime as ort
                 p = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "assets", MODELS[MODEL][0])
+                if not os.path.exists(p):   # AI を入れていない版。失敗ではないので error は残さない
+                    _net["s"] = None; return None
+                import onnxruntime as ort
                 gpu = "DmlExecutionProvider" in ort.get_available_providers() and not os.environ.get("PITCHCUT_BALL_CPU")
                 o = ort.SessionOptions(); o.log_severity_level = 3
                 if gpu: o.enable_mem_pattern = False

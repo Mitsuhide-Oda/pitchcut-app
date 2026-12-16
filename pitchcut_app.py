@@ -578,7 +578,6 @@ def main():
     ap.add_argument("--videos", help="動画フォルダ(この下の試合ごとのフォルダを一覧にする)。省略時は前回のフォルダ")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--browser", action="store_true", help="専用ウィンドウではなく、いつものブラウザで開く")
-    ap.add_argument("--ball", choices=["1", "2"], help="ボールを探す AI。1: 小さくて速い(既定) 2: 大きくて重い")
     ap.add_argument("--no-browser", action="store_true", help="画面を開かずにサーバーだけ動かす")
     a = ap.parse_args()
     os.makedirs(RUNS, exist_ok=True)
@@ -586,7 +585,6 @@ def main():
     if a.videos:
         CFG["videos"] = os.path.abspath(a.videos)
         save_config()
-    if a.ball: os.environ["PITCHCUT_BALL"] = a.ball   # 解析は別プロセスなので、環境変数で渡す
     use_bundled_ffmpeg()
     class Srv(ThreadingHTTPServer):
         allow_reuse_address = False   # Windows では True だと2つ目の起動も同じポートを開けてしまう

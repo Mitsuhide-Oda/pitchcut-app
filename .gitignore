@@ -10,3 +10,4 @@ ffmpeg/
 .claude/
 build.log
 assets/*.png
+assets/ball*.onnx
