@@ -12,7 +12,7 @@
  *
  * 合言葉を知らない人からの書き込みは受け付けない。
  * 書いた行には印(開発者メタデータ)を付けておき、同じ球をもう一度送るとその行を上書きする。
- * 印は行と一緒に動くので、行を挿入・削除・並べ替えしても見失わない。
+ * 印は行に付くので、行を挿入・削除しても見失わない(並べ替えたときに印が一緒に動くかは確かめていない)。
  * 送り直したイニングで、前に送ったのに今回は送らなかった球(除外した球)の行は消す。
  */
 const SPREADSHEET_ID = '';   // 空なら、このスクリプトを付けたスプレッドシート
@@ -73,9 +73,13 @@ function handle_(req) {
     // 新しい球は、A 列(日付)が入っている最後の行の下にまとめて足し、行に印を付ける
     if (fresh.length) {
       const w = Math.max.apply(null, fresh.map(it => it.values.length));
-      const next = lastRow_(sh) + 1;
-      sh.getRange(next, 1, fresh.length, w).setValues(fresh.map(it => it.values.concat(Array(w - it.values.length).fill(''))));
+      // 印のある行より下に足す(前の送信が途中で止まると、印だけで中身のない行が残ることがある)
+      const next = Math.max.apply(null, Object.keys(found).map(k => found[k]).concat(lastRow_(sh))) + 1;
+      const short = next + fresh.length - 1 - sh.getMaxRows();
+      if (short > 0) sh.insertRowsAfter(sh.getMaxRows(), short);   // シートの行が足りなければ増やす
+      // 印を先に付ける。途中で止まっても、送り直せば同じ行に書くので重複しない
       fresh.forEach((it, i) => sh.getRange((next + i) + ':' + (next + i)).addDeveloperMetadata(KEY, it.key));
+      sh.getRange(next, 1, fresh.length, w).setValues(fresh.map(it => it.values.concat(Array(w - it.values.length).fill(''))));
     }
     // 送り直した範囲(イニングと投手)にあって、今回は送らなかった球の行を消す(除外した球)
     const scopes = req.scopes || [];

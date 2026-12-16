@@ -50,6 +50,10 @@ def key(p):
     return f'{p["name"]}|{float(p["t"]):.2f}'
 
 
+def _nk(name):
+    return "".join((name or "").split())
+
+
 def examples(runs_dir, pitcher, seed=None):
     """球種を入れた球の (球速, 曲がり, 球種, キー, そのイニングの基準)。同じ投手の結果だけ使う。
     seed: 前もって用意した例のファイル(アプリで入れた球と同じ球があれば、アプリの入力を優先)"""
@@ -57,7 +61,7 @@ def examples(runs_dir, pitcher, seed=None):
     for d in glob.glob(os.path.join(runs_dir, "*")):
         try:
             job = json.load(open(os.path.join(d, "job.json"), encoding="utf-8"))
-            if (job.get("pitcher") or "") != (pitcher or ""):
+            if _nk(job.get("pitcher")) != _nk(pitcher):
                 continue
             rv = json.load(open(os.path.join(d, "review.json"), encoding="utf-8"))
             res = json.load(open(os.path.join(d, "result.json"), encoding="utf-8"))
@@ -119,7 +123,7 @@ def height_examples(runs_dir, pitcher):
     for d in glob.glob(os.path.join(runs_dir, "*")):
         try:
             job = json.load(open(os.path.join(d, "job.json"), encoding="utf-8"))
-            if (job.get("pitcher") or "") != (pitcher or ""):
+            if _nk(job.get("pitcher")) != _nk(pitcher):
                 continue
             rv = json.load(open(os.path.join(d, "review.json"), encoding="utf-8"))
             res = json.load(open(os.path.join(d, "result.json"), encoding="utf-8"))

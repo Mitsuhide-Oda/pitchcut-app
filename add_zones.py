@@ -2,7 +2,7 @@
 import glob, json, os, sys, time
 sys.stdout.reconfigure(encoding="utf-8")
 import balltrack, mechanics
-DATA = os.path.join(os.environ["LOCALAPPDATA"], "pitchcut-private" if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ikkyu.py")) else "pitchcut")
+from datadir import DATA
 body = mechanics.make_body()   # GPU があれば GPU で(だめなら CPU)
 for d in sys.argv[1:] or sorted(glob.glob(os.path.join(DATA, "runs", "*"))):
     f = os.path.join(d, "result.json")

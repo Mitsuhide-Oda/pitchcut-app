@@ -1,21 +1,26 @@
-"""解析済みの結果に、あとから投球の軌跡を足す(軌跡のない球だけ)。python add_tracks.py [結果フォルダ...]"""
-import glob, json, os, sys, time
+"""解析済みの結果に、あとから投球の軌跡を足す(軌跡のない球だけ)。python add_tracks.py [--retry | --all] [結果フォルダ...]
+--all: 軌跡の取り方を変えたときに、全部の球を取り直す(元の result.json は result.json.bak_tracks に控える。コースの高さは add_zones.py で付け直す)。
+--retry: 前に取れなかった球も、もう一度試す"""
+import glob, json, os, shutil, sys, time
 sys.stdout.reconfigure(encoding="utf-8")
 import balltrack
-RUNS = os.path.join(os.environ["LOCALAPPDATA"], "pitchcut", "runs")
+from datadir import RUNS
 retry = "--retry" in sys.argv   # 取れなかった球(track が空)ももう一度試す
-dirs = [a for a in sys.argv[1:] if a != "--retry"] or sorted(glob.glob(os.path.join(RUNS, "*")))
+redo = "--all" in sys.argv
+dirs = [a for a in sys.argv[1:] if a not in ("--retry", "--all")] or sorted(glob.glob(os.path.join(RUNS, "*")))
 for d in dirs:
     f = os.path.join(d, "result.json")
     if not os.path.exists(f): continue
     r = json.load(open(f, encoding="utf-8"))
-    todo = [p for p in r["pitches"] if "track" not in p or (retry and not p["track"])]
+    todo = [p for p in r["pitches"] if redo or "track" not in p or (retry and not p["track"])]
     if not todo: continue
+    if redo and not os.path.exists(f + ".bak_tracks"): shutil.copy2(f, f + ".bak_tracks")
     t0 = time.time(); n = 0
     for v in r["videos"]:
         ps = [p for p in todo if p["name"] == v["video"]]
         if not ps or not os.path.exists(v.get("path", "")): continue
-        tr = balltrack.track_pitches(v["path"], [p["t"] for p in ps], v.get("rotate"), balltrack.mounds_of(v))
+        tr = balltrack.track_pitches(v["path"], [p["t"] for p in ps], v.get("rotate"), balltrack.mounds_of(v),
+                                     known=[] if redo else [(p["t"], p["track"]["home"]) for p in r["pitches"] if p["name"] == v["video"] and (p.get("track") or {}).get("home")])
         for p, x in zip(ps, tr):
             p["track"] = x or None; n += bool(x)
     with open(f + ".tmp", "w", encoding="utf-8") as fo:

@@ -2,7 +2,7 @@
 import glob, json, os, sys, time
 sys.stdout.reconfigure(encoding="utf-8")
 import balltrack, mechanics
-DATA = os.path.join(os.environ["LOCALAPPDATA"], "pitchcut-private" if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ikkyu.py")) else "pitchcut")
+from datadir import DATA
 redo = "--redo" in sys.argv
 dirs = [a for a in sys.argv[1:] if not a.startswith("--")] or sorted(glob.glob(os.path.join(DATA, "runs", "*")))
 body = mechanics.make_body()

@@ -20,6 +20,8 @@ CONFIG = os.path.join(DATA, "config.json")
 VIDEO_EXT = (".mov", ".mp4", ".m4v", ".avi", ".mkv")
 ZEN = str.maketrans("０１２３４５６７８９", "0123456789")
 CFG = {"videos": os.path.normpath(os.path.expanduser("~/Videos"))}
+EDITION = "pitchcut"   # 2つ目の起動を見分ける名前
+UI = [False]         # 専用ウィンドウで使うなら True
 JOBS = {}            # job_id -> {"proc"}
 WINDOW = None        # アプリ版のウィンドウ(ブラウザで開いているときは None)
 
@@ -79,12 +81,12 @@ def guess_date(folder, fname):
 def group_files(full, files):
     groups = {}
     for f in files:
-        m = re.search(r"_([0-9０-９]+)回", f)
-        key = (m.group(1).translate(ZEN) + "回") if m else f
+        m = re.search(r"_([0-9０-９]+)回([表裏]?)", f) or re.match(r"([0-9０-９]+)回([表裏]?)", f)
+        key = (int(m.group(1).translate(ZEN)), m.group(2)) if m else (None, f)
         groups.setdefault(key, []).append(f)
-    items = [{"label": k, "inning_no": int(k[:-1]) if k.endswith("回") and k[:-1].isdigit() else None,
+    items = [{"label": h if n is None else f"{n}回{h}", "inning_no": n, "half": "" if n is None else h,
               "files": v, "paths": [os.path.join(full, f) for f in v]}
-             for k, v in groups.items()]
+             for (n, h), v in groups.items()]
     items.sort(key=lambda x: (x["inning_no"] is None, x["inning_no"] or 0, x["label"]))
     return items
 
@@ -111,13 +113,30 @@ def list_videos():
     return {"root": root, "folders": out}
 
 
+FILES = threading.RLock()   # 読んでいる最中の置き換えは Windows では失敗するので、読み書きを1つずつにする
+
+
+def patient(fn, sec=2.0):
+    """ほかのプロセスがファイルをつかんでいて失敗したら、少し待ってやり直す"""
+    t = time.time()
+    while True:
+        try:
+            return fn()
+        except PermissionError:
+            if time.time() - t > sec: raise
+            time.sleep(0.05)
+
+
 def write_json(path, obj, **kw):
     """一時ファイルに書いてから置き換える(書きかけを読まれないように)"""
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"   # 同時に保存しても一時ファイルが重ならない
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(obj, f, ensure_ascii=False, **kw)
         f.flush(); os.fsync(f.fileno())   # 停電などで 0 バイトのファイルが残らないように
-    os.replace(tmp, path)
+    try:
+        with FILES: patient(lambda: os.replace(tmp, path))
+    except OSError:
+        os.remove(tmp); raise
 
 
 ACTIVE = [0]   # 処理中の POST の数
@@ -137,10 +156,13 @@ def kill_tree(proc):
 
 
 def read_json(path):
-    try:
+    """JSON の中身。ファイルがないか壊れていれば None。あるのに読めないときは、空と間違えないようにエラーにする"""
+    def rd():
         with open(path, encoding="utf-8") as f:
             return json.load(f)
-    except (OSError, ValueError):
+    try:
+        with FILES: return patient(rd)
+    except (FileNotFoundError, NotADirectoryError, ValueError):
         return None
 
 
@@ -157,9 +179,19 @@ def auto_cfg():
     return c
 
 
+def vkeys(x):
+    """動画の目印: 置き場所と、名前・大きさ・更新時刻。フォルダの名前を変えても同じ動画と分かるように"""
+    out = {os.path.normcase(os.path.abspath(x))}
+    try:
+        s = os.stat(x); out.add(f"{os.path.basename(x).lower()}|{s.st_size}|{int(s.st_mtime)}")
+    except OSError:
+        pass
+    return out
+
+
 def auto_params(folder, it):
     """自動解析に渡す中身。球数の照合なしで解析する(イニングの表裏は確認画面で直せる)"""
-    p = {"paths": it["paths"], "date": folder["date"], "inning": f"{it['inning_no']}回", "source": "none", "auto": True}
+    p = {"paths": it["paths"], "date": folder["date"], "inning": it["label"], "source": "none", "auto": True}
     return p
 
 
@@ -169,19 +201,22 @@ def auto_tick():
         return   # 解析中なら次の回に(1本ずつ)
     used = set(c.get("skip", []))   # 削除した結果の動画も「使用済み」
     for jid in os.listdir(RUNS) if os.path.isdir(RUNS) else []:
-        used.update(os.path.normcase(os.path.abspath(x)) for x in (read_json(os.path.join(RUNS, jid, "job.json")) or {}).get("paths", []))
+        j = read_json(os.path.join(RUNS, jid, "job.json")) or {}
+        if j.get("paths") and "sig" not in j and all(map(os.path.isfile, j["paths"])):   # 前の版の結果に目印を足す
+            j["sig"] = sorted(set().union(*map(vkeys, j["paths"]))); write_json(os.path.join(RUNS, jid, "job.json"), j, indent=1)
+        used.update(os.path.normcase(os.path.abspath(x)) for x in j.get("paths", [])); used.update(j.get("sig", []))
     lv = list_videos()
     for folder in lv.get("folders", []):
         if not folder.get("date"): continue
         for it in folder["items"]:
             # まだ使っていない動画があるイニングだけ(「5回_2」を後から置いたら、そのイニングを全部の動画で解析し直す)
-            if not it["inning_no"] or all(os.path.normcase(os.path.abspath(x)) in used for x in it["paths"]): continue
+            if not it["inning_no"] or all(vkeys(x) & used for x in it["paths"]): continue
             try:
                 st = [os.stat(x) for x in it["paths"]]
             except OSError:
                 continue
             sizes = [(x.st_size, x.st_mtime) for x in st]
-            new = [x for x, y in zip(st, it["paths"]) if os.path.normcase(os.path.abspath(y)) not in used]
+            new = [x for x, y in zip(st, it["paths"]) if not vkeys(y) & used]
             if max(max(x.st_mtime, x.st_ctime) for x in new) < c.get("since", 0): continue
             if [AUTO_SEEN.get(x) for x in it["paths"]] != sizes:   # 大きさと更新時刻が変わらなくなるまで待つ(コピー中)
                 AUTO_SEEN.update(zip(it["paths"], sizes)); continue
@@ -221,7 +256,7 @@ def start_job(p):
         cmd += ["--expected", expected]
     if p.get("device") in ("cpu", "dml"): cmd += ["--device", p["device"]]
     if p.get("rotate") in ("cw", "ccw", "none"): cmd += ["--rotate", p["rotate"]]
-    write_json(os.path.join(out, "job.json"), {**p, "id": jid, "created": time.time(), "cmd": cmd}, indent=1)
+    write_json(os.path.join(out, "job.json"), {**p, "id": jid, "created": time.time(), "cmd": cmd, "sig": sorted(set().union(*map(vkeys, paths)))}, indent=1)
     log = open(os.path.join(out, "log.txt"), "w", encoding="utf-8")
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
     proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=DATA, env=env,
@@ -299,8 +334,15 @@ def list_runs():
         out.append({"id": jid, "status": st["status"], "date": j.get("date", ""), "inning": j.get("inning", ""),
                     "files": [os.path.basename(x) for x in j.get("paths", [])], "summary": r.get("summary", ""),
                     "match": r.get("match"), "reviewed": bool(st["review"]), "auto": bool(j.get("auto")),
-                    "pitcher": j.get("pitcher") or ""})
+                    "pitcher": j.get("pitcher") or "", "stopped": bool(j.get("stopped")),
+                    "folder": os.path.basename(os.path.dirname((j.get("paths") or [""])[0]))})
     return out
+
+
+def inning_key(s):
+    """'5回裏' → (5, '裏')。表と、表裏のない「5回」は同じイニングとみなして (5, '')"""
+    m = re.match(r"(\d+)回?([表裏]?)", s or "")
+    return (int(m[1]), "裏" if m[2] == "裏" else "") if m else (0, s or "")
 
 
 def game_mech(date):
@@ -309,7 +351,7 @@ def game_mech(date):
     # 同じイニングを何度か解析したときは、確認済みのもの → 新しいもの を1つだけ使う
     runs = [r for r in list_runs() if r["date"] == date and r["status"] == "done"]
     for r in sorted(runs, key=lambda r: (not r["reviewed"], -(r.get("created") or 0))):
-        ik = (re.match(r"\d+", r["inning"] or "") or [r["inning"]])[0]   # 「5回」と「5回表」は同じイニング
+        ik = (*inning_key(r["inning"]), r["folder"])   # 同じ日の2試合は、動画のフォルダで分ける
         if ik in seen: continue
         seen[ik] = r
     for r in seen.values():
@@ -323,9 +365,8 @@ def game_mech(date):
             m = p.get("mech") or {}
             ps.append({"i": i + 1, "type": q.get("type") or "", "kmh": (p.get("track") or {}).get("kmh"),
                        **({k: m.get(k) for k in ("top_h", "rel_h", "elb_p", "stride", "lift", "tilt")} if m.get("conf", 0) >= 0.5 else {})})
-        m = re.match(r"\d+", r["inning"] or "")
-        out.append({"id": r["id"], "inning": r["inning"], "no": int(m[0]) if m else 0, "pitches": ps})
-    out.sort(key=lambda x: x["no"])
+        out.append({"id": r["id"], "inning": r["inning"], "folder": r["folder"], "pitches": ps})
+    out.sort(key=lambda x: (x["folder"], inning_key(x["inning"])))
     return out
 
 
@@ -390,6 +431,8 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/sheets/script":   # スプレッドシートに貼る受け口のコード
                 with open(os.path.join(HERE, "sheets", "pitchcut_receiver.gs"), encoding="utf-8") as f:
                     return self.send_json({"code": f.read()})
+            if u.path == "/api/hello":   # 2つ目の起動が、同じアプリかどうかを確かめる
+                return self.send_json({"app": EDITION, "window": UI[0]})
             if u.path == "/api/runs":
                 return self.send_json(list_runs())
             if u.path == "/api/auto":
@@ -446,6 +489,8 @@ class H(BaseHTTPRequestHandler):
                 if not p.get("rows"):
                     return self.send_json({"error": "送れる球がありません"}, 400)
                 return self.send_json({**sheets.send(p["rows"], header=p.get("header"), scopes=p.get("scopes")), "n": len(p["rows"])})
+            if u.path == "/api/show":
+                return self.send_json({"ok": show_window()})
             if u.path == "/api/auto":
                 c = auto_cfg(); on = bool(self.body().get("on"))
                 if on and not c.get("on"): c["since"] = time.time()   # 入れ直したら、その時から後に置いた動画だけ
@@ -467,30 +512,58 @@ class H(BaseHTTPRequestHandler):
                 path = r if isinstance(r, str) else (r[0] if r else None)
                 if not path:
                     return self.send_json({"saved": False, "cancel": True})
-                with open(path, "w", encoding="utf-8", newline="") as f:
-                    f.write(p.get("csv", ""))
+                try:
+                    with open(path, "w", encoding="utf-8", newline="") as f:
+                        f.write(p.get("csv", ""))
+                except PermissionError:
+                    raise ValueError("CSV を保存できませんでした。同じ名前の CSV を Excel などで開いていれば、閉じてからもう一度保存してください")
                 return self.send_json({"saved": True, "path": path})
             m = re.match(r"^/api/runs/([\w]+)/review$", u.path)
             if m and os.path.isdir(os.path.join(RUNS, m.group(1))):
-                rv = self.body()
-                rv["saved"] = time.time()
-                write_json(os.path.join(RUNS, m.group(1), "review.json"), rv, indent=1)
-                return self.send_json({"ok": True})
+                rv = self.body(); path = os.path.join(RUNS, m.group(1), "review.json")
+                with FILES:
+                    old = read_json(path) or {}; n = old.get("rev", 0)
+                    # 別の窓で先に保存された入力を、古い内容で上書きしない(同じ画面からの送り直しは通す)
+                    ok = rv.get("rev", n) == n or (rv.get("by") and rv.get("by") == old.get("by"))
+                    if ok:
+                        rv.update(rev=n + 1, saved=time.time())
+                        write_json(path, rv, indent=1)
+                if not ok:
+                    return self.send_json({"error": "この結果は、別の窓で先に変更されています", "conflict": True}, 409)
+                return self.send_json({"ok": True, "rev": n + 1})
+            m = re.match(r"^/api/runs/([\w]+)/job$", u.path)
+            if m and os.path.isdir(os.path.join(RUNS, m.group(1))):   # 投手の名前とイニングを後から直す
+                p = self.body(); jp = os.path.join(RUNS, m.group(1), "job.json")
+                inn = str(p.get("inning") or "").strip().translate(ZEN)
+                if not re.fullmatch(r"\d{1,2}回[表裏]?", inn):
+                    raise ValueError("イニングは「5回表」のように入れてください")
+                with FILES:
+                    write_json(jp, {**(read_json(jp) or {}), "inning": inn, "pitcher": str(p.get("pitcher") or "").strip()}, indent=1)
+                return self.send_json({"ok": True, "inning": inn})
             m = re.match(r"^/api/runs/([\w]+)/delete$", u.path)
             if m and os.path.isdir(os.path.join(RUNS, m.group(1))):
                 j = JOBS.get(m.group(1))
                 if j and j["proc"].poll() is None:
                     return self.send_json({"error": "解析中の結果は削除できません"}, 400)
                 import shutil
-                gone = (read_json(os.path.join(RUNS, m.group(1), "job.json")) or {}).get("paths", [])
-                shutil.rmtree(os.path.join(RUNS, m.group(1)))
+                job = read_json(os.path.join(RUNS, m.group(1), "job.json")) or {}
+                gone = {os.path.normcase(os.path.abspath(x)) for x in job.get("paths", [])} | set(job.get("sig", []))
+                trash = os.path.join(DATA, "deleting_" + m.group(1))
+                try:   # 先に名前を変える。使用中のファイルがあれば何も消さずに終わる
+                    with FILES: patient(lambda: os.rename(os.path.join(RUNS, m.group(1)), trash))
+                except PermissionError:
+                    raise ValueError("この結果の動画を別の窓などで開いているので、削除できません。閉じてからもう一度押してください")
                 if gone:   # 消した結果の動画は、自動解析で作り直さない(容量を空けるために消すことがあるので)
-                    c = auto_cfg(); c["skip"] = sorted(set(c.get("skip", [])) | {os.path.normcase(os.path.abspath(x)) for x in gone})
+                    c = auto_cfg(); c["skip"] = sorted(set(c.get("skip", [])) | gone)
                     write_json(AUTO_PATH, c)
+                shutil.rmtree(trash, ignore_errors=True)
                 JOBS.pop(m.group(1), None)
                 return self.send_json({"ok": True})
             m = re.match(r"^/api/runs/([\w]+)/stop$", u.path)
             if m and m.group(1) in JOBS:
+                jp = os.path.join(RUNS, m.group(1), "job.json")
+                if JOBS[m.group(1)]["proc"].poll() is None:
+                    write_json(jp, {**(read_json(jp) or {}), "stopped": True}, indent=1)
                 kill_tree(JOBS[m.group(1)]["proc"])
                 return self.send_json({"ok": True})
             self.send_json({"error": "not found"}, 404)
@@ -541,6 +614,64 @@ def running_jobs():
     return [j for j in JOBS.values() if j["proc"].poll() is None]
 
 
+class Srv(ThreadingHTTPServer):
+    allow_reuse_address = False   # Windows では True だと2つ目の起動も同じポートを開けてしまう
+
+
+def ask(port, path, body=None, timeout=3):
+    """もう起動している pitchcut に尋ねる。返事がなければ {}"""
+    import urllib.request
+    try:
+        r = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=None if body is None else json.dumps(body).encode())
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(r, timeout=timeout) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:   # 別のソフトが変な返事をしたときも
+        return {}
+
+
+def listen(port):
+    """(サーバー, ポート)。もう起動していれば (None, ポート)。ポートをほかのソフトが使っていれば、次の番号を使う"""
+    for p in range(port, port + 10):
+        try:
+            return Srv(("127.0.0.1", p), H), p
+        except OSError:
+            if ask(p, "/api/hello").get("app") == EDITION: return None, p
+    raise SystemExit(f"ポート {port}〜{port + 9} がどれも使えません。--port で別の番号を指定してください")
+
+
+def show_window():
+    """開いているウィンドウを前に出す(2つ目の起動から呼ばれる)。起動の途中なら少し待つ"""
+    import ctypes
+    for _ in range(50):
+        if not UI[0]: return False
+        try:
+            h = WINDOW.native.Handle.ToInt64()
+            u = ctypes.windll.user32
+            u.IsIconic.argtypes = u.SetForegroundWindow.argtypes = [ctypes.c_void_p]; u.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            if u.IsIconic(h): u.ShowWindow(h, 9)
+            u.SetForegroundWindow(h)
+            return True
+        except AttributeError:   # まだ作っている途中
+            time.sleep(0.2)
+    return False
+
+
+def already_running(port, a):
+    """もう起動している方の画面を出す。窓を2つにしない"""
+    url = f"http://127.0.0.1:{port}/"
+    print("pitchcut はもう起動しています。その画面を開きます。", flush=True)
+    if a.no_browser: return
+    if not a.browser and ask(port, "/api/hello").get("window"):
+        try:
+            import ctypes
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)   # 前に出てよいと相手に許す
+        except Exception:
+            pass
+        if ask(port, "/api/show", {}, timeout=15).get("ok"): return
+    webbrowser.open(url)
+
+
 def open_window(url):
     """専用ウィンドウで開く。閉じたら終了。pywebview / WebView2 が無ければ False"""
     global WINDOW
@@ -586,16 +717,10 @@ def main():
         CFG["videos"] = os.path.abspath(a.videos)
         save_config()
     use_bundled_ffmpeg()
-    class Srv(ThreadingHTTPServer):
-        allow_reuse_address = False   # Windows では True だと2つ目の起動も同じポートを開けてしまう
-    try:
-        srv = Srv(("127.0.0.1", a.port), H)
-    except OSError:
-        url = f"http://127.0.0.1:{a.port}/"
-        print("pitchcut はもう起動しています。その画面を開きます。", flush=True)
-        if a.browser or a.no_browser or not open_window(url):
-            if not a.no_browser: webbrowser.open(url)
-        return
+    UI[0] = not (a.browser or a.no_browser)
+    srv, a.port = listen(a.port)
+    if not srv:
+        return already_running(a.port, a)
     threading.Thread(target=auto_loop, daemon=True).start()
     url = f"http://127.0.0.1:{a.port}/"
     print(f"pitchcut: {url}  (動画フォルダ: {CFG['videos']})", flush=True)
@@ -603,6 +728,7 @@ def main():
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         if open_window(url):
             return
+        UI[0] = False
         print("専用ウィンドウを開けなかったので、ブラウザで開きます。", flush=True)
         webbrowser.open(url)
         srv_thread_wait()

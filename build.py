@@ -2,7 +2,7 @@
 
   python build.py
 """
-import hashlib, io, json, os, re, shutil, subprocess, sys, urllib.request, zipfile
+import hashlib, importlib.metadata, io, json, os, re, shutil, subprocess, sys, urllib.request, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = os.path.join(HERE, "models")
@@ -74,12 +74,41 @@ def get_ffmpeg():
                     f.write(z.read(n))
 
 
+def get_gpl():
+    """LGPL v3 は GPL v3 を前提にした文書なので、GPL v3 の本文も FFmpeg と一緒に入れる"""
+    dst = os.path.join(FFMPEG, "GPL-3.0.txt")
+    if not os.path.exists(dst):
+        data = fetch("https://www.gnu.org/licenses/gpl-3.0.txt")
+        if b"GNU GENERAL PUBLIC LICENSE" not in data:
+            raise SystemExit("GPL v3 の本文を取れませんでした")
+        with open(dst, "wb") as f:
+            f.write(data)
+
+
+def copy_licenses(dst):
+    """入っている Python のパッケージと Python 本体の、ライセンス本文を集める"""
+    shutil.rmtree(dst, ignore_errors=True)
+    none = []
+    for d in importlib.metadata.distributions():
+        name = d.metadata["Name"]
+        files = [f for f in d.files or [] if re.search(r"licen[cs]e|copying|notice", os.path.basename(str(f)), re.I) and not str(f).endswith((".py", ".pyc"))]
+        if not files: none.append(name)
+        for f in files:
+            to = os.path.join(dst, name, re.sub(r"[\\/]", "_", re.sub(r"^.*?dist-info[\\/](licenses[\\/])?", "", str(f))))
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            shutil.copy(d.locate_file(f), to)
+    os.makedirs(os.path.join(dst, "Python"), exist_ok=True)
+    shutil.copy(os.path.join(sys.base_prefix, "LICENSE.txt"), os.path.join(dst, "Python"))
+    print("ライセンス本文のないパッケージ:", none, flush=True)
+
+
 def main():
     get_models()
     get_ffmpeg()
+    get_gpl()
     sep = ";"
     subprocess.check_call([
-        sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", "pitchcut", "--windowed", "--exclude-module", "tkinter",
+        sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", "pitchcut", "--windowed",
         "--icon", os.path.join("assets", "pitchcut.ico"),
         "--add-data", f"app{sep}app", "--add-data", f"sheets{sep}sheets", "--add-data", f"models{sep}models",
         "--collect-all", "webview",
@@ -88,6 +117,7 @@ def main():
         "pitchcut_app.py"], cwd=HERE)
     dist = os.path.join(HERE, "dist", "pitchcut")
     shutil.copytree(FFMPEG, os.path.join(dist, "ffmpeg"), dirs_exist_ok=True)
+    copy_licenses(os.path.join(dist, "licenses"))
     for f in ("README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"):
         shutil.copy(os.path.join(HERE, f), dist)
     out = os.path.join(HERE, "dist", "pitchcut-windows")
