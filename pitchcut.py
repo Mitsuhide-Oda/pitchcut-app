@@ -573,7 +573,9 @@ def main(argv=None):
                             except Exception:
                                 pass
                         e["track"] = x
-                log(f"    投球の軌跡: {sum(1 for x in tr if x)}/{len(ev)} 球")
+                import ballnet
+                if ballnet.net(): info["ball_model"] = ballnet.MODEL
+                log(f"    投球の軌跡: {sum(1 for x in tr if x)}/{len(ev)} 球" + (f"(AI は{ballnet.MODEL}号)" if ballnet.net() else ""))
             except Exception as e:
                 log(f"    注意: 投球の軌跡を取れませんでした({e})")
             if body is not None:

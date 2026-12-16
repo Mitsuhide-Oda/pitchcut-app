@@ -35,6 +35,6 @@ exe 版の `ffmpeg\` フォルダにある FFmpeg は、[BtbN/FFmpeg-Builds](htt
 
 ## モデルについて
 
-ボールを見つけるモデル(`assets/ball.onnx`)は、pitchcut の作者が自分で撮った試合の動画から一から学習したもので、本体と同じ MIT License です。ほかのモデルの重みは使っていません。
+ボールを見つけるモデル(`assets/ball.onnx` と `assets/ball2.onnx`)は、pitchcut の作者が自分で撮った試合の動画から一から学習したもので、本体と同じ MIT License です。ほかのモデルの重みは使っていません。`ball2.onnx` のネットワークの構造は [WASB](https://github.com/nttcom/WASB-SBDT)(MIT License, Copyright (c) 2023 NTT Communications Corporation)に含まれる HRNet(MIT License, Copyright (c) Microsoft)を小さくしたものです。
 
 RTMPose と YOLOX のモデルは、OpenMMLab が [rtmlib](https://github.com/Tau-J/rtmlib) 向けに配布している ONNX 版を、変更せずにそのまま同梱しています。

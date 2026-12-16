@@ -1,4 +1,6 @@
-"""自前で学習した小さな AI(assets/ball.onnx)で、コマごとのボールの候補を出す。学習は pitchcut-ml"""
+"""自前で学習した AI で、コマごとのボールの候補を出す。学習は pitchcut-ml。
+1号(小さくて速い。既定)と 2号(WASB の構造。3〜4倍重い)があり、環境変数 PITCHCUT_BALL=2 で 2号に切り替わる。
+学習し直したら、assets の同じ名前のファイルを差し替える"""
 import os, sys, threading
 import cv2
 import numpy as np
@@ -6,6 +8,8 @@ import balltrack as B
 
 THR = 0.3                       # これより確からしい点だけを候補にする
 UP, DOWN = 0.22, 0.14           # マウンドと打者を結ぶ帯の上下(距離に対する割合)。303球のボールは -0.16〜+0.10 に収まっていた
+MODELS = {"1": ("ball.onnx", 4), "2": ("ball2.onnx", 1)}   # ファイル, 一度に計算するコマ数(2号は GPU のメモリを多く使う)
+MODEL = os.environ.get("PITCHCUT_BALL", "1")
 _lock, _net = threading.Lock(), {}
 
 
@@ -15,13 +19,13 @@ def net():
         if "s" not in _net:
             try:
                 import onnxruntime as ort
-                p = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "assets", "ball.onnx")
+                p = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "assets", MODELS[MODEL][0])
                 gpu = "DmlExecutionProvider" in ort.get_available_providers() and not os.environ.get("PITCHCUT_BALL_CPU")
                 o = ort.SessionOptions(); o.log_severity_level = 3
                 if gpu: o.enable_mem_pattern = False
                 _net["s"] = ort.InferenceSession(p, o, providers=["DmlExecutionProvider", "CPUExecutionProvider"] if gpu else ["CPUExecutionProvider"]), gpu
             except Exception as e:
-                _net["s"], _net["error"] = None, str(e)
+                _net["s"], _net["error"] = None, f"{type(e).__name__}: {e}"
         return _net["s"]
 
 
@@ -48,9 +52,9 @@ def find(F, m, home):
     med, hi = (np.pad(a, g, mode="edge").astype(np.float32) for a in B.background(F))
     A = (np.pad(F, ((0, 0), *g), mode="edge").astype(np.float32) - med) / 40
     still = np.stack([(med - 128) / 64, (hi - med) / 20])
-    C = [[] for _ in range(T)]
-    for k in range(2, T - 2, 4):
-        ks = range(k, min(k + 4, T - 2))
+    C = [[] for _ in range(T)]; n = MODELS[MODEL][1]
+    for k in range(2, T - 2, n):
+        ks = range(k, min(k + n, T - 2))
         X = np.stack([np.concatenate([A[j-2:j+3], still]) for j in ks])
         with _lock: P = s[0].run(None, {"x": X})[0]
         for j, p in zip(ks, P): C[j] = [(x, y + y0) for x, y in points(p[:h, :w])]

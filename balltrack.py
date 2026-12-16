@@ -486,10 +486,10 @@ def track_pitches(video, times, rotate, mounds, log=None, known=(), ai=True):
         if len(sure) >= 3:   # 取れた球から遠近と落ち方の範囲を絞り、取れなかった球を探し直す
             sh = shape_of(sure); R.update(attempt(home, lambda C, a, b: along(C, a, b, fps, sh), [i for i in D if i not in R and i not in full], pos))
         R = {i: (r[0], False) for i, r in {**R, **full}.items()}
-        R.update(attempt(home, lambda C, a, b: by_points(C, a, b, fps), [i for i in D if i not in R], pos))
         short = lambda i: i not in R or not (progress(R[i][0][:1], m, home)[0] <= START_MAX and progress(R[i][0][-1:], m, home)[0] >= .8)
         if ai and ORDER == "path":   # 最後まで追えなかった球を、自前の AI で探し直す
             R.update({i: (r[0], False) for i, r in attempt(home, ballnet.track, [i for i in D if short(i)], pos).items()})
+        R.update(attempt(home, lambda C, a, b: by_points(C, a, b, fps), [i for i in D if i not in R], pos))
         if ai:   # それでも何も取れない球は、途中までの線でもよい
             R.update({i: (r[0], True) for i, r in attempt(home, lambda C, a, b: ballnet.track(C, a, b, part=True), [i for i in D if i not in R], pos).items()})
         for i, (tr, part) in R.items(): got[i] = (times[i], D[i][0], home, mi, m, tr, part)
