@@ -246,6 +246,30 @@ def quick_events(trs, m, known=(), stride_th=1.4, rest_lift=-0.6, radius=2.5):
     return out
 
 
+def lift_events(trs, m, known=(), lift_th=-0.35, rest_lift=-0.6, radius=2.5, delay=0.35):
+    """足上げは見えたのに、踏み出しを捉えられなかった動きの候補(骨格が乱れた、コマの間に入った)。
+    時刻は足を下ろし始めた delay 秒後(足を上げたまま止める長さは球によって違うので、上げたときからは測らない)。
+    quick_events と同じく、ボールで確かめてから数える"""
+    ev = []
+    for tr in trs:
+        last = -9.0
+        for i, (t, f) in enumerate(tr):
+            if t < last + 2.0 or f["lift"] <= lift_th: continue
+            if np.hypot(f["x"] - m["x"], f["y"] - m["y"]) >= radius * m["torso"] or not 0.75 < f["torso"] / m["torso"] < 1.33: continue
+            before = [g for tt, g in tr[:i] if t - 1.6 <= tt < t]
+            if len(before) >= 3 and np.median([g["stride"] for g in before]) < 1.0 and min(g["lift"] for g in before) < rest_lift:
+                last = t_end = t
+                for tt, g in tr[i + 1:]:
+                    if tt - t_end > 0.45 or g["lift"] < lift_th - 0.2: break
+                    t_end = tt
+                ev.append(dict(t=round(t_end + delay, 2), x=f["x"], y=f["y"], torso=f["torso"]))
+    out = []
+    for e in sorted(ev, key=lambda e: e["t"]):
+        if all(abs(e["t"] - t) > 2.5 for t in known) and (not out or e["t"] - out[-1]["t"] >= 1.5):
+            out.append(e)
+    return out
+
+
 def toward_batter(track):
     """打者への投球か。投球はカメラに近づくので画面上で速くなり、一塁へのけん制は遠ざかるので遅くなる。
     手元の試合では、後半÷前半の速さが投球 892 球で 1.39 以上、けん制で 0.5 前後"""
@@ -418,7 +442,9 @@ def detect_pose(video, body, mode, audio_cands, W, H):
         trs = tracks(fr)
         ev, m = mound_filter(motion_events(trs))
         out += ev
-        if m0: info["quick"] += quick_events(trs, m0, [e["t"] for e in ev])
+        if m0:
+            q = quick_events(trs, m0, [e["t"] for e in ev])
+            info["quick"] += sorted(q + lift_events(trs, m0, [e["t"] for e in ev + q]), key=lambda e: e["t"])
         if crop and len(ev) >= 3:   # 位置は、数えた投球全部の真ん中にする(捕球音の候補だけで決めた最初の位置は、ずれることがある)
             mounds[-1].update(x=round(float(np.median([e["x"] for e in ev]))), y=round(float(np.median([e["y"] for e in ev]))))
         if crop and m:
@@ -481,10 +507,20 @@ def start_proxy(video, path):
     return wait
 
 
-def rotation(video):
+def standing(kp, sc):
+    """まっすぐ立って見える人の数(肩が上、足首が下で、体がほぼ縦)"""
+    n = 0
+    for p, s in zip(np.asarray(kp).reshape(-1, 17, 2), np.asarray(sc).reshape(-1, 17)):
+        a = p[[15, 16]].mean(0) - p[[5, 6]].mean(0)
+        n += bool(min(s[KEY]) >= 0.3 and a[1] > 1.5 * abs(a[0]))
+    return n
+
+
+def rotation(video, body=None):
     """横向きで撮ったのに縦向き(回転情報なし)で保存された動画を見分ける。返り値: 'ccw' / 'cw' / None
-    縦長なら左右の端(幅1/12)の青み(B-R)を比べ、空のある側が上に来るよう回す。
-    差が小さく判断しにくいときは多数派の反時計回りにして警告する(--rotate で上書き可)。"""
+    縦長なら、両方に回してみて、まっすぐ立つ人が多く写る方にする(body: 骨格推定。5コマで試す)。
+    それで決まらないときは左右の端(幅1/12)の青み(B-R)を比べ、空のある側が上に来るよう回す。
+    どちらでも判断しにくいときは多数派の反時計回りにして警告する(--rotate で上書き可)。"""
     if video in _ROT:
         return _ROT[video]
     import cv2
@@ -497,6 +533,7 @@ def rotation(video):
     elif h > w:
         n = cap.get(cv2.CAP_PROP_FRAME_COUNT) or 1
         L = R = 0.0
+        up = {"ccw": 0, "cw": 0}
         for k in range(5):
             cap.set(cv2.CAP_PROP_POS_FRAMES, int(n * (k + 0.5) / 5))
             ok, fr = cap.read()
@@ -505,9 +542,13 @@ def rotation(video):
             s = fr[..., 0].astype(np.float32) - fr[..., 2].astype(np.float32)
             e = s.shape[1] // 12
             L += s[:, :e].mean() / 5; R += s[:, -e:].mean() / 5
-        rot = "ccw" if R >= L else "cw"
+            if body is not None:
+                for r in up: up[r] += standing(*body(_apply_rot(fr, r)))
+        best = max(up, key=up.get)
+        sure = up[best] >= 5 and up[best] >= 3 * min(up.values())
+        rot = best if sure else "cw" if L - R >= 15 else "ccw"
         msg = f"    {os.path.basename(video)}: 横倒しで保存された動画とみなし {'反時計' if rot == 'ccw' else '時計'}回りに90°回転して解析します"
-        if abs(R - L) < 15:
+        if not sure and abs(R - L) < 15:
             msg += "(向きの判定に自信なし: 結果がおかしければ --rotate cw/ccw を指定)"
         log(msg)
     cap.release()
@@ -543,7 +584,7 @@ def main(argv=None):
     ap.add_argument("--device", choices=["auto", "cpu", "dml"], default="auto",
                     help="骨格推定の実行先(既定 auto: onnxruntime-directml が入っていれば GPU)")
     ap.add_argument("--rotate", choices=["auto", "cw", "ccw", "none"], default="auto",
-                    help="横倒しで保存された縦長動画の回転(既定 auto: 空の位置から自動判定)")
+                    help="横倒しで保存された縦長動画の回転(既定 auto: 人の立つ向きと空の位置から自動判定)")
     ap.add_argument("--expected", type=int, help="記録上の球数(検出数と比べる)")
     ap.add_argument("--mode", choices=["pose", "pose-full", "audio"], default="pose")
     ap.add_argument("--no-pose", action="store_true", help="--mode audio と同じ(旧オプション)")
@@ -596,7 +637,7 @@ def main(argv=None):
         cands = catch_candidates(x, a.th) if x is not None else []
         dur = len(x) / SR if x is not None else None
         log(f"    捕球音候補 {len(cands)} 件" + (f"(音声 {dur:.0f}秒)" if dur else "(音声トラックなし)"))
-        info = dict(video=name, path=os.path.abspath(video), audio_candidates=len(cands), rotate=rotation(video))
+        info = dict(video=name, path=os.path.abspath(video), audio_candidates=len(cands), rotate=rotation(video, body))
         if a.mode == "audio":
             ev = [dict(t=round(t - 0.5, 2), score=s) for t, s in cands]   # 捕球 → リリースに換算
         else:
@@ -613,15 +654,15 @@ def main(argv=None):
                 import balltrack
                 tr = balltrack.track_pitches(video, [e["t"] for e in ev], info.get("rotate"), balltrack.mounds_of(info), log)
                 homes = [(e["t"], x["home"]) for e, x in zip(ev, tr) if x]
-                if quick and homes:   # 素早いモーションの候補は、ボールが打者へ飛んだものだけを投球に足す(けん制は除く)
+                if quick and homes:   # 素早いモーションと、踏み出しを見失った候補は、ボールが打者へ飛んだものだけを投球に足す(けん制は除く)
                     more = balltrack.track_pitches(video, [e["t"] for e in quick], info.get("rotate"), balltrack.mounds_of(info), log, known=homes, ai=False)
                     hit = [(e, x) for e, x in zip(quick, more) if x and toward_batter(x)]
                     if hit:
                         both = sorted([*zip(ev, tr), *hit], key=lambda q: q[0]["t"])
                         ev, tr = [q[0] for q in both], [q[1] for q in both]
                         info["pitches"] = len(ev)
-                        info["quick"] = [e["t"] for e, _ in hit]   # 素早いモーションとして足した球
-                    log(f"    素早いモーションの候補 {len(quick)} 件のうち、打者へ投げた {len(hit)} 球を足しました")
+                        info["quick"] = [e["t"] for e, _ in hit]   # 候補から足した球
+                    log(f"    見落としかもしれない動き {len(quick)} 件のうち、打者へ投げた {len(hit)} 球を足しました")
                 size = balltrack.probe(video)
                 for e, x in zip(ev, tr):
                     if x:
