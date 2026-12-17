@@ -631,6 +631,8 @@ const help = t => `<span class="help" tabindex="0" role="button" aria-label="ヘ
 const tip = document.createElement("div"); tip.id = "tip"; document.body.appendChild(tip);
 let pinned = null;
 const showTip = h => {
+  const box = h.closest("dialog[open]") || document.body;   // 窓の中の ? は窓の中に出す(窓の下に隠れないように)
+  if (tip.parentNode !== box) box.appendChild(tip);
   tip.textContent = h.dataset.tip; tip.style.display = "block";
   const r = h.getBoundingClientRect(), w = tip.offsetWidth, th = tip.offsetHeight;
   tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
@@ -640,7 +642,7 @@ const hideTip = () => { tip.style.display = "none"; pinned = null; };
 document.addEventListener("mouseover", e => { const h = e.target.closest?.(".help, .gm circle"); if (h) showTip(h); });
 document.addEventListener("mouseout", e => { const h = e.target.closest?.(".help, .gm circle"); if (h && h !== pinned) tip.style.display = "none"; });
 // キーボードでも: Tab で ? に移ると出る。Esc で消す
-document.addEventListener("focusin", e => { const h = e.target.closest?.(".help"); if (h) showTip(h); });
+document.addEventListener("focusin", e => { const h = e.target.closest?.(".help"); if (h && h.matches(":focus-visible")) showTip(h); });   // 窓を開いたときに自動で ? に移っても出さない
 document.addEventListener("focusout", e => { const h = e.target.closest?.(".help"); if (h && h !== pinned) tip.style.display = "none"; });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && tip.style.display === "block") hideTip(); });
 document.addEventListener("click", e => { const h = e.target.closest(".help");
