@@ -272,7 +272,7 @@ def lift_events(trs, m, known=(), lift_th=-0.35, rest_lift=-0.6, radius=2.5, del
 
 def toward_batter(track):
     """打者への投球か。投球はカメラに近づくので画面上で速くなり、一塁へのけん制は遠ざかるので遅くなる。
-    手元の試合では、後半÷前半の速さが投球 892 球で 1.39 以上、けん制で 0.5 前後"""
+    速さは横方向だけで測る(pts は [秒, 横, 縦])。手元の試合では、後半÷前半の横の速さが投球 892 球で 1.39 以上、けん制で 0.5 前後"""
     p = np.array([[float(q[0]), float(q[-2])] for q in track["pts"]])
     t = p[:, 0] - p[0, 0]
     a, v0, _ = np.polyfit(t, p[:, 1], 2)

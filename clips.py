@@ -40,14 +40,16 @@ def has_audio(video):
     return bool(p.stdout.strip())
 
 
-def cut(src, rot, a, b, out, size, fit=None):
-    """src の a〜b 秒を out に作る。fit=(幅, 高さ, fps) なら、つなげるように大きさ・コマ数・音の形をそろえる"""
+def cut(src, rot, a, b, out, size, fit=None, first=0):
+    """src の a〜b 秒を out に作る。fit=(幅, 高さ, fps) なら、つなげるように大きさ・コマ数・音の形をそろえる。
+    first: 何番目の作り方から試すか。返り値: 使えた作り方の番号(つなぐ球をそろえるため)"""
     w, h, fps = fit or size
     vf = VF.get(rot, "") + (f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps:.4f}," if fit
                             else "crop=trunc(iw/2)*2:trunc(ih/2)*2,")
     silent = fit and not has_audio(src)
     err = ""
-    for pix, enc in encoders(w, h, fps):
+    for k, (pix, enc) in enumerate(encoders(w, h, fps)):
+        if k < first: continue
         for hw in (["-hwaccel", "d3d11va"], []):
             r = run([*hw, "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", src,
                      *(["-f", "lavfi", "-t", f"{b - a:.3f}", "-i", "anullsrc=r=48000:cl=stereo"] if silent else []),
@@ -55,7 +57,7 @@ def cut(src, rot, a, b, out, size, fit=None):
                      "-vf", f"{vf}format={pix}", "-c:v", enc[0], *enc[1:], "-g", "15",
                      "-c:a", "aac", "-b:a", "160k", *(["-ar", "48000", "-ac", "2"] if fit else []), "-movflags", "+faststart", out])
             if r.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 1000:
-                return
+                return k
             err = (r.stderr or "").strip().splitlines()[-1:] or [""]; err = err[0]
     raise RuntimeError("動画を書き出せませんでした" + (f"({err[:200]})" if err else ""))
 
@@ -80,7 +82,7 @@ def work(jid, run_dir, videos, items, one, title, opener):
         st["dir"] = d = new_dir(title)
         tmp = os.path.join(d, ".tmp"); os.makedirs(tmp)
         fit = info[items[0]["name"]][2] if one else None
-        made, last = [], {}
+        made, last, k0, mixed = [], {}, 0, False
         for i, it in enumerate(items):
             if jid in STOP: raise InterruptedError
             src, rot, size = info[it["name"]]
@@ -88,7 +90,9 @@ def work(jid, run_dir, videos, items, one, title, opener):
             a = max(0.0, min(float(it["start"]), t - 0.5))
             if one: a = max(a, min(last.get(it["name"], 0.0), t - 0.5)); last[it["name"]] = b   # 次の球と重なる所は二度入れない
             p = os.path.join(tmp, f"{i:03d}.mp4")
-            cut(src, rot, a, b, p, size, fit)
+            k = cut(src, rot, a, b, p, size, fit, k0 if one else 0)
+            if one and made and k != k0: mixed = True   # 途中から作り方が変わった球はそのままつなぐと乱れるので、最後に作り直す
+            k0 = k
             if one: made.append(p)
             else: os.replace(p, os.path.join(d, f"{i + 1:02d}{'_' + safe(it['label']) if safe(it.get('label')) else ''}.mp4"))
             st["done"] = i + 1
@@ -96,7 +100,10 @@ def work(jid, run_dir, videos, items, one, title, opener):
             lst = os.path.join(tmp, "list.txt")
             with open(lst, "w", encoding="utf-8") as f: f.writelines(f"file '{os.path.basename(p)}'\n" for p in made)
             out = os.path.join(tmp, "all.mp4")
-            r = run(["-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", "-movflags", "+faststart", out])
+            ways = [["-vf", f"format={pix}", "-c:v", enc[0], *enc[1:], "-g", "15", "-c:a", "aac", "-b:a", "160k"] for pix, enc in encoders(*fit)] if mixed else [["-c", "copy"]]
+            for w in ways:
+                r = run(["-f", "concat", "-safe", "0", "-i", lst, *w, "-movflags", "+faststart", out])
+                if r.returncode == 0: break
             if r.returncode: raise RuntimeError("動画をつなげませんでした(" + (r.stderr or "").strip()[-200:] + ")")
             os.replace(out, os.path.join(d, f"{safe(title) or 'pitchcut'}.mp4"))
         shutil.rmtree(tmp, ignore_errors=True)
