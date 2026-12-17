@@ -293,6 +293,16 @@ def start_job(p):
     return jid
 
 
+def read_log(path):
+    """解析の記録。前の exe 版で Shift_JIS で書かれたものも読めるように"""
+    import codecs
+    b = open(path, "rb").read()
+    try:
+        return codecs.getincrementaldecoder("utf-8")().decode(b)   # 書いている途中で、最後の文字が切れていてもよい
+    except UnicodeDecodeError:
+        return b.decode("cp932", errors="replace")
+
+
 def job_state(jid):
     out = os.path.join(RUNS, jid)
     if not os.path.isdir(out):
@@ -300,7 +310,7 @@ def job_state(jid):
     st = {"id": jid}
     st["job"] = read_json(os.path.join(out, "job.json")) or {}
     lp = os.path.join(out, "log.txt")
-    lines = open(lp, encoding="utf-8", errors="replace").read().replace("\x00", "").splitlines() if os.path.exists(lp) else []
+    lines = read_log(lp).replace("\x00", "").splitlines() if os.path.exists(lp) else []
     st["log"] = [l for l in lines if not l.startswith("load ") and "onnxruntime" not in l][-60:]
     st["result"] = read_json(os.path.join(out, "result.json"))
     st["review"] = read_json(os.path.join(out, "review.json"))
@@ -771,6 +781,8 @@ def open_window(url):
 
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "--analyze":   # exe 版の解析プロセス
+        for s in (sys.stdout, sys.stderr):   # exe 版は環境変数の PYTHONIOENCODING が効かず、ダブルクリックで起動すると記録が Shift_JIS になって画面で化ける
+            if s and hasattr(s, "reconfigure"): s.reconfigure(encoding="utf-8", errors="replace")
         use_bundled_ffmpeg()
         import pitchcut
         return pitchcut.main(sys.argv[2:])
