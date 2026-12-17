@@ -16,6 +16,8 @@
 import argparse, csv, html, json, os, re, subprocess, sys, tempfile, time
 import numpy as np
 
+NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # 解析は窓なしで動くので、子の ffmpeg が黒い窓を開かないように
+
 SR = 16000
 FPS = 5                       # 骨格推定の間隔(1秒あたり)
 KEY = [5, 6, 11, 12, 13, 14, 15, 16]   # COCO17: 肩・腰・膝・足首
@@ -42,7 +44,7 @@ def load_audio(video):
     with tempfile.TemporaryDirectory() as d:
         wav = os.path.join(d, "a.raw")
         r = subprocess.run(["ffmpeg", "-v", "error", "-i", video, "-vn", "-ac", "1", "-ar", str(SR),
-                            "-f", "s16le", wav], capture_output=True)
+                            "-f", "s16le", wav], capture_output=True, creationflags=NOWIN)
         if r.returncode != 0 or not os.path.exists(wav) or os.path.getsize(wav) == 0:
             return None
         return np.fromfile(wav, dtype=np.int16).astype(np.float32) / 32768.0
@@ -72,7 +74,7 @@ def _ffmpeg_frames(video, fps, w, h, t0=0.0, t1=None):
     for hw in (["-hwaccel", "d3d11va"], []):
         p = subprocess.Popen(["ffmpeg", "-v", "error", *hw, *rng, "-i", video, "-an", "-vf", f"fps={fps}",
                               "-pix_fmt", "bgr24", "-f", "rawvideo", "-"],
-                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=NOWIN)
         n, k = w * h * 3, 0
         while True:
             buf = p.stdout.read(n)
@@ -338,7 +340,7 @@ def camera_segments(video, move_th=0.5, min_move=4, min_len=20.0):
     import re as _re
     S = 96
     p = subprocess.run(["ffmpeg", "-v", "info", "-skip_frame", "nokey", "-i", video, "-an", "-vsync", "vfr",
-                        "-vf", f"scale={S}:{S},format=gray,showinfo", "-f", "rawvideo", "-"], capture_output=True)
+                        "-vf", f"scale={S}:{S},format=gray,showinfo", "-f", "rawvideo", "-"], capture_output=True, creationflags=NOWIN)
     ts = [float(x) for x in _re.findall(rb"pts_time:\s*([\d.]+)", p.stderr)]
     f = np.frombuffer(p.stdout, np.uint8)
     n = min(len(ts), len(f) // (S * S))
@@ -487,7 +489,7 @@ def start_proxy(video, path):
                                     "-vf", f"scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))',format={pix}", "-c:v", enc[0], *enc[1:], "-g", "15",
                                     "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", path + ".tmp.mp4"],
                                    capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                                   creationflags=NOWIN)
                 if r.returncode == 0 and os.path.getsize(path + ".tmp.mp4") > 0:
                     os.replace(path + ".tmp.mp4", path)
                     return True
@@ -568,7 +570,7 @@ def _apply_rot(fr, rot):
 def thumb(video, t, path):
     vf = {"ccw": "transpose=2,", "cw": "transpose=1,"}.get(rotation(video), "") + "scale=320:-1"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{max(t, 0):.2f}", "-i", video,
-                    "-frames:v", "1", "-vf", vf, path])
+                    "-frames:v", "1", "-vf", vf, path], creationflags=NOWIN)
 
 
 def video_size(video):
