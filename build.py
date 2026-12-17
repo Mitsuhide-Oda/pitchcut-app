@@ -110,7 +110,7 @@ def main():
     subprocess.check_call([
         sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", "pitchcut", "--windowed",
         "--icon", os.path.join("assets", "pitchcut.ico"),
-        "--add-data", f"app{sep}app", "--add-data", f"sheets{sep}sheets", "--add-data", f"models{sep}models",
+        "--add-data", f"app{sep}app", "--add-data", f"sheets{sep}sheets", "--add-data", f"models{sep}models", "--add-data", f"{os.path.join('assets', 'ball*.onnx')}{sep}assets",
         "--collect-all", "webview",
         "--collect-all", "rtmlib", "--collect-binaries", "onnxruntime",
         "--hidden-import", "pitchcut", "--hidden-import", "pitchtype", "--hidden-import", "exchange", "--hidden-import", "balltrack", "--hidden-import", "ballnet", "--hidden-import", "mechanics", "--hidden-import", "clips",
