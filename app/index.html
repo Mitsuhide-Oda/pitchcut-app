@@ -541,6 +541,7 @@ const copyText = async t => {
 let LANG = localStorage.getItem("pitchcut.lang") === "en" ? "en" : "ja";
 document.documentElement.lang = LANG;
 const EN = {
+  "日付を入れてください": "Enter the date", "何回かを入れてください": "Enter the inning number", "表か裏を選んでください": "Choose top or bottom",
   "1球ずつ": "One file per pitch", "1本につなぐ": "Joined into one file", "動画を書き出しました": "Videos saved", "書き出しを止めました": "Export stopped", "書き出す球がありません": "No pitches to export",
   "投球だけの動画を「ビデオ」フォルダに書き出します。外した球は入りません": "Saves video of the pitches only to your Videos folder. Removed pitches are left out.",
   "解析": "Analyze", "結果一覧": "Results", "投手": "Pitchers", "ヘルプ": "Help", "自動で解析": "Auto-analyze", "一球毎": "One pitch",
@@ -715,6 +716,7 @@ function showForm(folder, item) {
   const F = $("#form");
   const render = () => {
     const inning = st.no && st.half ? `${st.no}回${st.half}` : "";
+    const miss = !st.date ? "日付を入れてください" : !st.no ? "何回かを入れてください" : !st.half ? "表か裏を選んでください" : "";   // 押せない理由
     F.innerHTML = `<h2>${esc(fmtFolder(folder.folder))}　${esc(item.label)}</h2>
     <div class="form">
       <label>動画</label><ul class="files">${item.files.map(f => `<li>${esc(f)}</li>`).join("")}</ul>
@@ -738,7 +740,7 @@ function showForm(folder, item) {
         <label>回転${help("横向きで撮って縦長で保存された動画の向き。普段は自動")}</label><select class="inp" id="f-rot">${[["auto", "自動"], ["ccw", "左に90°"], ["cw", "右に90°"], ["none", "回さない"]].map(([k, v]) => `<option value="${k}" ${st.rotate === k ? "selected" : ""}>${v}</option>`).join("")}</select>
       </div></details>
     <div style="margin-top:18px;display:flex;gap:12px;align-items:center">
-      <button class="btn primary" id="go" ${st.date && inning ? "" : "disabled"}>解析する</button>
+      <button class="btn primary" id="go" ${miss ? "disabled" : ""}>解析する</button>${miss ? `<span class="muted">${miss}</span>` : ""}
     </div>`;
     F.querySelectorAll("[data-h]").forEach(b => b.onclick = () => { st.half = b.dataset.h; render(); });
     F.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { st.throws = b.dataset.t; render(); });
