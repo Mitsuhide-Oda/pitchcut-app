@@ -481,13 +481,13 @@ PROXY_ENCODERS = (("nv12", ["h264_mf", "-b:v", "3M"]), ("yuv420p", ["libopenh264
 
 def start_proxy(video, path):
     """確認画面用の軽い動画(長辺1280・H.264・0.5秒ごとにキーフレーム)を作り始める。
-    iPhone の動画はコマの間隔が一定でない。vfr を付けて元の時刻のまま変換しないと、後ろのほうで1〜2コマ遅れ、重ねる線がずれる。
+    iPhone の動画はコマの間隔が一定でない。全部のコマを元の時刻のまま(passthrough と 1/30000 秒刻みで)変換しないと、後ろのほうで1〜2コマ遅れ、重ねる線がずれる。
     HEVC 拡張機能のない PC でも再生でき、シークやコマ送りも速い。返り値は終わるのを待つ関数"""
     def run():
         for pix, enc in PROXY_ENCODERS:
             for hw in (["-hwaccel", "d3d11va"], []):
                 r = subprocess.run(["ffmpeg", "-v", "error", "-y", *hw, "-i", video, "-map", "0:v:0", "-map", "0:a:0?",
-                                    "-vf", f"scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))',format={pix}", "-fps_mode", "vfr", "-c:v", enc[0], *enc[1:], "-g", "15",
+                                    "-vf", f"scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))',format={pix}", "-fps_mode", "passthrough", "-enc_time_base", "1:30000", "-c:v", enc[0], *enc[1:], "-g", "15",
                                     "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", path + ".tmp.mp4"],
                                    capture_output=True, text=True, encoding="utf-8", errors="replace",
                                    creationflags=NOWIN)
