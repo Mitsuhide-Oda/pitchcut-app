@@ -501,6 +501,7 @@ def export_rows():
         feats, fx = pitchtype.run_features(res), speed_fix(r["id"], G)
         throws = rv.get("throws") or (st.get("job") or {}).get("throws")
         ps = [p for p in (rv.get("pitches") if rv.get("pitches") is not None else res.get("pitches", [])) if not p.get("del")]
+        if len(recs) != len(ps): recs = []   # 球数がずれている回は、どの球の記録か決められないので空のまま
         n, h = inning_key(r["inning"])
         bat = None
         for i, p in enumerate(ps):
