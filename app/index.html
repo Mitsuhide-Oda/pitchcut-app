@@ -39,6 +39,21 @@ main{padding:20px;max-width:1500px;margin:0 auto}
 .gm .pt:hover{fill:var(--ink)}
 .gm .md{fill:none;stroke:var(--acc);stroke-width:2}
 .gm .mdp{fill:var(--acc);stroke:#fff;stroke-width:2}
+.gst td.big{color:var(--acc);font-weight:700}
+#gform h3,#gcmp h3{font-size:13px;font-weight:600;margin:14px 0 4px}
+.cmpbar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:6px 0}
+.cmpbar label{display:flex;align-items:center;gap:6px}
+.cmpbar input[type=range]{flex:1;min-width:160px;max-width:560px;accent-color:var(--acc)}
+#gcmp i.ka,#gcmp i.kb{display:inline-block;width:18px;height:4px;background:var(--acc);margin-right:6px;vertical-align:middle}
+#gcmp i.kb{background:#8a908d}
+#gcmp .vb{color:var(--ink)}
+.cmp{display:block;width:100%;max-width:960px;height:auto;border:1px solid var(--line);background:#fff}
+.cmp line{stroke-width:4;stroke-linecap:round}.cmp line.arm{stroke-width:8}
+.cmp .ka line{stroke:var(--acc)}.cmp .kb line{stroke:#8a908d}
+.cmp polyline{fill:none;stroke-width:3;opacity:.35}.cmp .ka polyline{stroke:var(--acc)}.cmp .kb polyline{stroke:#8a908d}
+.cmp line.gnd{stroke:var(--line);stroke-width:1}.cmp text{font-size:15px;fill:var(--sub)}
+.stage #skel line{stroke:#fff;stroke-width:var(--sw);stroke-linecap:round;opacity:.9}
+.stage #skel line.arm{stroke:var(--acc2);stroke-width:calc(var(--sw)*1.6);opacity:1}
 .gtbl{margin-top:12px}.gtbl summary{cursor:pointer;color:var(--sub);font-size:13px}
 .gtbl table{margin-top:8px;font-variant-numeric:tabular-nums}
 h2{font-size:15px;margin:0 0 12px}
@@ -533,6 +548,7 @@ const ICON = {
   fback: svg("M14 7v10l-7-5zM16 7h2v10h-2z"), ffwd: svg("M10 7v10l7-5zM6 7h2v10H6z"),
   replay: svg("M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"), add: svg("M11 5h2v14h-2zM5 11h14v2H5z"),
   fs: svg("M5 5h5v2H7v3H5zM14 5h5v5h-2V7h-3zM5 14h2v3h3v2H5zM17 14h2v5h-5v-2h3z"),
+  skel: svg("M12 2a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM4 8.5h16v2h-6v4l3 7h-2.2L12 15.5 9.2 21.5H7l3-7v-4H4z"),
   trail: svg("M4 18c4-1 7-5 9-9l-1.7-1L18 5l-1 6.7-1.7-1c-2.3 4.4-5.8 8.6-10.7 9.8z"),
 };
 const copyText = async t => {
@@ -567,6 +583,14 @@ const EN = {
   "自動(GPUがあればGPU)": "Auto (GPU if available)", "左に90°": "90° left", "右に90°": "90° right", "回さない": "None", "なし": "None",
   "動作": "Mechanics", "コピー": "Copy", "削除": "Delete", "解析中": "Running", "失敗": "Failed", "要確認": "Check", "確認済み": "Reviewed",
   "まだ結果がありません": "No results yet", "読み込み中…": "Loading…", "チームの投手": "Team pitchers", "全部": "All", "試合": "G", "球数": "PIT", "打者": "BF",
+  "着地→リリース": "Landing to release", "序盤との動きの差": "Change from the first two innings", "球種ごとの動きの差": "Mechanics by pitch type", "2球を重ねる": "Overlay two pitches",
+  "着地": "Landing", "リリース": "Release", "1球目": "First pitch", "2球目": "Second pitch", "時刻": "Time", "再生": "Play", "一時停止": "Pause", "投手の骨格 (K)": "Pitcher skeleton (K)", "2球の骨格を重ねた図": "Two skeletons overlaid",
+  "骨格を取れなかった球です": "No skeleton for this pitch", "骨格を測れない球があります(元の動画が見つかりません)": "Some pitches have no skeleton (original video not found)", "ほかの結果の骨格を測り終えるのを待っています": "Waiting for another result to finish", "骨格を測っています": "Measuring skeletons",
+  "構図が違う": "Different framing",
+  "足が着地してからリリースまでの秒数。30fps の動画では1コマが約0.03秒": "Seconds from foot landing to release. One frame of a 30 fps video is about 0.03 s",
+  "最初の2イニングを基準にした、イニングごとの真ん中の値の差です(1行目は基準の値)。\n緑の太字は、1球ごとのばらつきでは説明しにくい大きさの差。\n疲れのほか、走者が出てクイックになっただけでも変わります。緑の回は下の「2球を重ねる」か映像で確かめてください。\n「構図が違う」は、カメラが動いて投手の写り方が変わった回で、比べられません。\n5球より少ない回は出しません。": "Median of each inning minus the median of the first two innings (row 1 shows the baseline).\nBold green: larger than pitch-to-pitch scatter would explain.\nFatigue is one cause; pitching from the set with runners on is another. Check green innings on video or with the overlay below.\nDifferent framing: the camera moved, so the inning cannot be compared.\nInnings with fewer than 5 pitches are left out.",
+  "同じイニングの中で、いちばん多い球種と比べた平均の差です。かっこは比べた球数。\n緑の太字は、ばらつきでは説明しにくい大きさの差で、フォームの癖かもしれません。\n5球より少ない球種は出しません。球種を入れるほど確かになります。": "Mean difference from the most common pitch type within the same inning, with the number of pitches in brackets.\nBold green: larger than scatter would explain, so it may be a tell.\nTypes with fewer than 5 pitches are left out. The more types you enter, the more reliable it gets.",
+  "2球の骨格を、軸足の位置と体の大きさをそろえて重ねます。太い線が投げる腕、うすい線は投げる手の通り道です。\n「着地」「リリース」で、時間を合わせる瞬間を選びます。\n再生は4分の1の速さ。同じ試合の球だけを比べられます。": "Overlays two skeletons, matched on back foot and body size. The thick line is the throwing arm; the faint line is the path of the throwing hand.\nChoose Landing or Release as the moment to line up.\nPlays at quarter speed. Only pitches from the same game can be compared.",
   "投球動作": "Mechanics", "すべて": "All", "球種ごとの球速": "Velocity by pitch type", "測れた球": "Tracked", "平均": "Avg", "最速": "Max", "最遅": "Min", "球種なし": "No type",
   "球速": "Velocity", "トップの手の高さ": "Hand height at top", "着地の肘の高さ": "Elbow height at landing", "リリースの手の高さ": "Release height", "踏み出し": "Stride",
   "イニングごとの真ん中の値(表)": "Median by inning (table)", "測れた球がありません": "No tracked pitches", "中止": "Stop", "戻る": "Back",
@@ -594,7 +618,7 @@ const EN = {
   "フォルダを選ぶ": "Choose folder"
 };
 // 数や名前を含む表示は形で置き換える
-const EN_RE = [[/^中止 (\d+)\/(\d+)$/, "Stop $1/$2"], [/^元の動画が見つかりません: /, "Original video not found: "], [/^動画を書き出せませんでした/, "Could not export the video"], [/^動画をつなげませんでした/, "Could not join the videos"], [/検出(\d+)球\/記録(\d+)[球行]/g, "$1 detected / $2 logged"], [/検出(\d+)球/g, "$1 detected"], [/1行目に(.+)の列がありません/g, "Column missing in the header row: $1"], [/読めない行があります: /g, "Unreadable rows: "], [/(\d+)行目の日付/g, "row $1, date "], [/(\d+)行目のイニング/g, "row $1, inning "],
+const EN_RE = [[/^骨格を測っています (\S+)$/, "Measuring skeletons $1"], [/^\((.+)と比べる\)$/, (_, t) => `(vs ${EN[t] || t})`], [/^リリース([+−][\d.]+) 秒$/, "Release $1 s"], [/^着地([+−][\d.]+) 秒$/, "Landing $1 s"], [/^中止 (\d+)\/(\d+)$/, "Stop $1/$2"], [/^元の動画が見つかりません: /, "Original video not found: "], [/^動画を書き出せませんでした/, "Could not export the video"], [/^動画をつなげませんでした/, "Could not join the videos"], [/検出(\d+)球\/記録(\d+)[球行]/g, "$1 detected / $2 logged"], [/検出(\d+)球/g, "$1 detected"], [/1行目に(.+)の列がありません/g, "Column missing in the header row: $1"], [/読めない行があります: /g, "Unreadable rows: "], [/(\d+)行目の日付/g, "row $1, date "], [/(\d+)行目のイニング/g, "row $1, inning "],
   [/打者の左右を読めなかったので空にした行/g, "Batter side left empty in rows"], [/コース番号を読めなかったので空にした行/g, "Location left empty in rows"], [/(\d+)イニング・(\d+)球を読み込みました/g, "Imported $2 pitches in $1 innings"], [/(\d+)回表/g, "TOP $1"], [/(\d+)回裏/g, "BOT $1"], [/(\d+)回(?![表裏])/g, "INN $1"], [/打席(\d+)球目/g, "PITCH $1 OF PA"],
   [/(\d+)球目/g, "#$1"], [/記録 (\d+)/g, "REC $1"], [/(\d+) 球多い/g, "$1 EXTRA"], [/(\d+) 球少ない/g, "$1 SHORT"], [/(\d+) ?球/g, "$1 P"],
   [/(\d+)試合/g, "$1 G"], [/(\d+)番 /g, "#$1 "], [/ ?秒/g, " s"], [/曲がり/g, "BREAK"], [/候補 /g, "Suggest "], [/投手 /g, "P "]];
@@ -881,13 +905,47 @@ async function viewRuns() {
   if (runs.some(r => r.status === "running")) timer = setTimeout(() => g === routeGen && viewRuns(), 3000);
 }
 
+/* ---------- 投手の骨格 ---------- */
+const BONES = [[5, 7], [7, 9], [6, 8], [8, 10], [5, 6], [11, 12], [5, 11], [6, 12], [11, 13], [13, 15], [12, 14], [14, 16]];
+// 時刻 t の骨格(17点の [x, y]。画面の幅・高さが 1。見えない点は null)。コマの間は前後のコマから補う
+const poseAt = (s, t) => {
+  const f = (t - s.t) * s.fps, i = Math.floor(f + 1e-6), u = Math.max(0, f - i), n = s.xy.length;
+  if (f < -0.5 || f > n - 0.5) return null;
+  const a = s.xy[Math.max(0, Math.min(n - 1, i))], b = s.xy[Math.max(0, Math.min(n - 1, i + 1))];
+  return Array.from({length: 17}, (_, k) => { const x = a[k * 2], y = a[k * 2 + 1], X = b[k * 2], Y = b[k * 2 + 1];
+    return x < 0 ? null : X < 0 ? [x / 1e4, y / 1e4] : [(x + (X - x) * u) / 1e4, (y + (Y - y) * u) / 1e4]; });
+};
+// 骨格の線。map で画面の座標へ。投げる腕は太い線(class="arm")
+const skelSvg = (p, s, map) => {
+  const q = p.map(v => v && map(v)), arm = s.arm === "L" ? [[5, 7], [7, 9]] : [[6, 8], [8, 10]], isArm = b => arm.some(a => a[0] === b[0] && a[1] === b[1]);
+  const ln = (a, b, c = "") => a && b ? `<line${c} x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}"/>` : "";
+  const neck = q[5] && q[6] ? [(q[5][0] + q[6][0]) / 2, (q[5][1] + q[6][1]) / 2] : null;
+  return ln(q[0], neck) + BONES.filter(b => !isArm(b)).map(b => ln(q[b[0]], q[b[1]])).join("") + arm.map(b => ln(q[b[0]], q[b[1]], ` class="arm"`)).join("");
+};
+// 骨格を読む。まだ測っていない球があれば裏で測り始め、終わるまで進み具合を知らせる
+const poseLoad = async (id, alive, cb) => {
+  let asked = false;
+  for (;;) {
+    const r = await api(`/api/runs/${id}/pose`);
+    if (!alive()) return;
+    if (!r.busy && r.missing && !r.other && asked) return cb({...r, failed: true});   // 測ったのに残った球(元の動画がないなど)
+    cb(r);
+    if (!r.busy && !r.missing) return;
+    if (!r.busy && !r.other) { asked = true; await api(`/api/runs/${id}/pose`, {}); }
+    await new Promise(k => setTimeout(k, 2500));
+    if (!alive()) return;
+  }
+};
+const poseMsg = r => !r.missing && !r.busy ? "" : r.failed ? "骨格を測れない球があります(元の動画が見つかりません)" : r.busy ? `骨格を測っています ${r.done}/${r.total || "?"}` : r.other ? "ほかの結果の骨格を測り終えるのを待っています" : r.missing ? "骨格を測っています" : "";
+
 /* ---------- 試合の投球動作 ---------- */
 const GM = [
   {k: "kmh", lab: "球速", unit: "km/h", dg: 0, tip: "ボールの軌跡から求めた球速の目安(ガンの記録を入れた試合は、それに合わせて直した値)"},
-  {k: "top_h", lab: "トップの手の高さ", dg: 2, tip: "着地のあと、投げる手がいちばん高く上がったときの高さ。立ったときの鼻〜足首を 1 とする"},
-  {k: "elb_p", lab: "着地の肘の高さ", dg: 2, tip: "足が着地したとき、投げる側の肘が肩よりどれだけ上か。胴の長さを 1 とする(肩より下ならマイナス)"},
+  {k: "top_h", min: 0.04, lab: "トップの手の高さ", dg: 2, tip: "着地のあと、投げる手がいちばん高く上がったときの高さ。立ったときの鼻〜足首を 1 とする"},
+  {k: "elb_p", min: 0.1, lab: "着地の肘の高さ", dg: 2, tip: "足が着地したとき、投げる側の肘が肩よりどれだけ上か。胴の長さを 1 とする(肩より下ならマイナス)"},
   {k: "rel_h", lab: "リリースの手の高さ", dg: 2, tip: "腕を振り切ったときの手首の高さ。1コマのずれで動くので、点のばらつきが大きめ"},
-  {k: "stride", lab: "踏み出し", dg: 2, tip: "着地したときの両足首の間の長さ。立ったときの鼻〜足首を 1 とする"},
+  {k: "stride", min: 0.04, lab: "踏み出し", dg: 2, tip: "着地したときの両足首の間の長さ。立ったときの鼻〜足首を 1 とする"},
+  {k: "t_plant", min: 0.04, lab: "着地→リリース", unit: "秒", dg: 2, tip: "足が着地してからリリースまでの秒数。30fps の動画では1コマが約0.03秒"},
 ];
 async function viewGame(date) {
   $("#main").innerHTML = `<div class="empty">読み込み中…</div>`;
@@ -932,10 +990,39 @@ async function viewGame(date) {
     $("#gcharts").innerHTML = charts + `<details class="gtbl"><summary>イニングごとの真ん中の値(表)</summary><table><tr><th>イニング</th><th>球数</th>${GM.map(m => `<th>${m.lab}</th>`).join("")}</tr>${rows}</table></details>`;
     $("#gcharts").querySelectorAll("circle.pt").forEach(c => c.onclick = () => location.hash = "#run/" + c.dataset.run);
   };
+  // 動きの変化: 最初の2イニングを基準に、イニングごとの真ん中の値の差。1球ごとのばらつきから見込まれる誤差の3倍を超え、min より大きい差だけ緑にする
+  const FM = GM.filter(m => m.k !== "kmh" && m.k !== "rel_h");
+  const stat = a => { const v = med(a), mad = med(a.map(x => Math.abs(x - v))); return {v, n: a.length, se2: (1.253 * Math.max(1.483 * mad, 0.01)) ** 2 / a.length}; };
+  const fmtD = (v, dg) => { const a = Math.abs(v).toFixed(dg); return (+a ? v > 0 ? "+" : "−" : "±") + a; };
+  const drawForm = () => {
+    const who = x => [x.folder || "", x.pitcher || "", (x.inning.match(/[表裏]$/) || [""])[0]].join("|"), grp = new Map();
+    inns.forEach(x => { if (!grp.has(who(x))) grp.set(who(x), []); grp.get(who(x)).push(x); });
+    const vals = (xs, k) => xs.flatMap(x => x.pitches).filter(p => (!ty || p.type === ty) && p[k] != null).map(p => p[k]);
+    // 写り方(投手の位置と大きさ)が近いイニングどうしだけを比べる。カメラが動くと、同じフォームでも数字が変わる
+    const near = (x, y) => !x.cam || !y.cam || (Math.abs(x.cam[0] - y.cam[0]) < 0.08 && Math.abs(Math.log(x.cam[1] / y.cam[1])) < 0.1);
+    const rows = [...grp.values()].filter(v => v.length >= 3).map(v => { const first = v.slice(0, 2), bs = near(...first) ? first : first.slice(0, 1);
+      return `<tr class="muted"><td>${esc(bs.map(x => x.inning).join("・"))}</td><td>${bs.reduce((a, x) => a + x.pitches.length, 0)}</td>${FM.map(m => { const a = vals(bs, m.k); return `<td>${a.length ? med(a).toFixed(m.dg).replace("-", "−") : ""}</td>`; }).join("")}</tr>` +
+        v.slice(bs.length).map(x => `<tr><td>${esc(x.inning)}</td><td>${x.pitches.length}</td>${!bs.every(y => near(x, y)) ? `<td class="muted" colspan="${FM.length}">構図が違う</td>` : FM.map(m => { const a = vals(bs, m.k), b = vals([x], m.k);
+          if (a.length < 5 || b.length < 5) return `<td class="muted">–</td>`;
+          const A = stat(a), B = stat(b), d = B.v - A.v; return `<td class="${Math.abs(d) >= m.min && Math.abs(d) > 3 * Math.sqrt(A.se2 + B.se2) ? "big" : ""}">${fmtD(d, m.dg)}</td>`; }).join("")}</tr>`).join(""); }).join("");
+    // 球種ごとの差: 同じイニングの基準の球種(いちばん多い球種)の平均との差。イニングごとのカメラの違いが入らない
+    const cnt = types.map(t => [t, inns.flatMap(x => x.pitches).filter(p => p.type === t).length]).sort((a, b) => b[1] - a[1]), bt = cnt[0]?.[0];
+    const trow = cnt.slice(1).map(([t]) => `<tr><td>${esc(t)}</td>${FM.map(m => {
+      const d = inns.flatMap(x => { const g = k => x.pitches.filter(p => p.type === k && p[m.k] != null).map(p => p[m.k]), b = g(bt); if (b.length < 2) return [];
+        const mb = b.reduce((a, v) => a + v, 0) / b.length; return g(t).map(v => v - mb); });
+      if (d.length < 5) return `<td class="muted">–</td>`;
+      const a = d.reduce((x, v) => x + v, 0) / d.length, se = Math.sqrt(d.reduce((x, v) => x + (v - a) ** 2, 0) / (d.length - 1) / d.length * 1.5);
+      return `<td class="${Math.abs(a) >= m.min && Math.abs(a) > 3 * se ? "big" : ""}">${fmtD(a, m.dg)} <span class="muted small">(${d.length})</span></td>`; }).join("")}</tr>`).join("");
+    const head = FM.map(m => `<th>${m.lab}</th>`).join("");
+    $("#gform").innerHTML = (rows ? `<h3>序盤との動きの差 ${help("最初の2イニングを基準にした、イニングごとの真ん中の値の差です(1行目は基準の値)。\n緑の太字は、1球ごとのばらつきでは説明しにくい大きさの差。\n疲れのほか、走者が出てクイックになっただけでも変わります。緑の回は下の「2球を重ねる」か映像で確かめてください。\n「構図が違う」は、カメラが動いて投手の写り方が変わった回で、比べられません。\n5球より少ない回は出しません。")}</h3>
+      <table class="gst"><tr><th>イニング</th><th>球数</th>${head}</tr>${rows}</table>` : "") +
+      (trow ? `<h3>球種ごとの動きの差 ${help("同じイニングの中で、いちばん多い球種と比べた平均の差です。かっこは比べた球数。\n緑の太字は、ばらつきでは説明しにくい大きさの差で、フォームの癖かもしれません。\n5球より少ない球種は出しません。球種を入れるほど確かになります。")} <span class="muted">(${esc(bt)}と比べる)</span></h3>
+      <table class="gst"><tr><th>球種</th>${head}</tr>${trow}</table>` : "");
+  };
   $("#main").innerHTML = `<div class="panel game">
     <div class="ghead"><h2>${esc(date)} 投球動作 ${help("点は1球ずつ、緑の線はイニングごとの真ん中の値(3球以上あるイニングだけ)。\n同じ試合の中で比べてください。撮影位置が違う試合どうしは比べられません。\n体の大きさで割った値なので、単位はありません。点を押すと、そのイニングの確認画面を開きます。")}</h2>
       ${types.length ? `<div class="seg" id="gty"><button class="on" data-t="">すべて</button>${types.map(t => `<button data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>` : ""}</div>
-    <div id="gspeed"></div><div id="gcharts"></div></div>`;
+    <div id="gspeed"></div><div id="gcharts"></div><div id="gform"></div><div id="gcmp"></div></div>`;
   // 球種ごとの球速(軌跡から出した目安)。球種の絞り込みとは関係なく、全部の球種を並べる
   const all = inns.flatMap(x => x.pitches), byT = new Map();
   all.forEach(p => { const k = p.type || ""; if (!byT.has(k)) byT.set(k, []); byT.get(k).push(p); });
@@ -946,8 +1033,46 @@ async function viewGame(date) {
       <td>${avg == null ? "" : avg.toFixed(0)}</td><td>${v.length ? v[v.length - 1] : ""}</td><td>${v.length ? v[0] : ""}</td></tr>`; };
   $("#gspeed").innerHTML = `<h3>球種ごとの球速 <span class="muted">(km/h)</span> ${help("ボールの軌跡から出した球速の目安です。\n手を離れてから本塁までの平均なので、ガンより低めに出ます。確認画面でガンの球速を入れた試合は、それに合わせて直します。\n軌跡が取れた球だけで計算しています。\n球種は確認画面で入れたもの" + "を使います。")}</h3>
     <table class="gst"><tr><th>球種</th><th>球数</th><th>測れた球</th><th>平均</th><th>最速</th><th>最遅</th></tr>${order.map(srow).join("")}</table>`;
-  $("#gty")?.querySelectorAll("button").forEach(b => b.onclick = () => { ty = b.dataset.t; $("#gty").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); draw(); });
-  draw();
+  $("#gty")?.querySelectorAll("button").forEach(b => b.onclick = () => { ty = b.dataset.t; $("#gty").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); draw(); drawForm(); });
+  draw(); drawForm();
+  // 2球を重ねる: 軸足の位置と体の大きさをそろえ、着地かリリースの瞬間で時間を合わせる
+  const flat = inns.flatMap(x => x.pitches.filter(p => p.stride != null).map(p => ({...p, run: x.id, inn: x.inning, id: x.id + "/" + p.key})));
+  const POS = {}, CMP = {a: null, b: null, ev: "plant", t: 0, on: false, raf: 0, last: 0};
+  if (flat.length >= 2) {
+    const li = inns.filter(x => flat.some(p => p.run === x.id));
+    CMP.a = flat.find(p => p.run === li[0].id).id; CMP.b = (li.length > 1 ? flat.find(p => p.run === li.at(-1).id) : flat[1]).id;
+    const opts = li.map(x => `<optgroup label="${esc(x.inning)}">${flat.filter(p => p.run === x.id).map(p => `<option value="${esc(p.id)}">${esc(`${x.inning} ${p.i}球目${p.type ? " " + p.type : ""}${p.kmh ? ` ${p.kmh} km/h` : ""}`)}</option>`).join("")}</optgroup>`).join("");
+    $("#gcmp").innerHTML = `<h3>2球を重ねる ${help("2球の骨格を、軸足の位置と体の大きさをそろえて重ねます。太い線が投げる腕、うすい線は投げる手の通り道です。\n「着地」「リリース」で、時間を合わせる瞬間を選びます。\n再生は4分の1の速さ。同じ試合の球だけを比べられます。")}</h3>
+      <div class="cmpbar"><label><i class="ka"></i><select class="inp" id="cmp-a" aria-label="1球目">${opts}</select></label><label><i class="kb"></i><select class="inp" id="cmp-b" aria-label="2球目">${opts}</select></label>
+        <span class="seg sm" id="cmp-ev">${[["plant", "着地"], ["rel", "リリース"]].map(([k, l]) => `<button data-e="${k}" class="${k === CMP.ev ? "on" : ""}">${l}</button>`).join("")}</span></div>
+      <svg id="cmp-svg" class="cmp" viewBox="0 80 960 460" role="img" aria-label="2球の骨格を重ねた図"></svg>
+      <div class="cmpbar"><button class="vb" id="cmp-play" title="再生">${ICON.play}</button><input type="range" id="cmp-t" min="-1.2" max="0.5" step="0.01" value="0" aria-label="時刻"><span class="muted small" id="cmp-now"></span></div>
+      <div id="cmp-tbl"></div>`;
+    const byId = k => flat.find(p => p.id === k), S = 300, OX = 300, OY = 460;
+    const map = s => v => [OX + s.dir * (v[0] * 1e4 - s.foot) / 1e4 * s.wh[0] / (s.stand / 1e4 * s.wh[1]) * S, OY - (s.gy - v[1] * 1e4) / s.stand * S];
+    const paint = () => {
+      const part = ["b", "a"].map(k => { const p = byId(CMP[k]), s = POS[p.run]?.pitches?.[p.key]; if (!s?.xy) return "";
+        const w = s.arm === "L" ? 9 : 10, m = map(s), q = poseAt(s, s.ev[CMP.ev] + CMP.t);
+        const path = s.xy.map((r, i) => [r, s.t + i / s.fps]).filter(([r, t]) => r[w * 2] >= 0 && t >= s.ev.plant - 0.05 && t <= s.ev.rel + 0.2).map(([r]) => m([r[w * 2] / 1e4, r[w * 2 + 1] / 1e4]).map(v => v.toFixed(1)).join(",")).join(" ");
+        return `<g class="k${k}"><polyline points="${path}"/>${q ? skelSvg(q, s, m) : ""}</g>`; });
+      const msg = [...new Set(["a", "b"].map(k => { const p = byId(CMP[k]), r = POS[p.run]; return !r ? "読み込み中…" : r.pitches[p.key]?.xy ? "" : p.key in r.pitches ? "骨格を取れなかった球です" : poseMsg(r); }).filter(Boolean))];
+      $("#cmp-svg").innerHTML = `<line class="gnd" x1="0" x2="960" y1="${OY}" y2="${OY}"/>` + part.join("") + msg.map((x, i) => `<text x="480" y="${116 + i * 22}" text-anchor="middle">${esc(x)}</text>`).join("");
+      $("#cmp-now").textContent = `${CMP.ev === "rel" ? "リリース" : "着地"}${CMP.t >= 0 ? "+" : "−"}${Math.abs(CMP.t).toFixed(2)} 秒`;
+      $("#cmp-t").value = CMP.t;
+    };
+    const table = () => { const a = byId(CMP.a), b = byId(CMP.b);
+      $("#cmp-tbl").innerHTML = `<table class="gst"><tr><th></th>${GM.map(m => `<th>${m.lab}</th>`).join("")}</tr>${[[a, "ka"], [b, "kb"]].map(([p, c]) => `<tr><td><i class="${c}"></i>${esc(p.inn)} ${p.i}球目</td>${GM.map(m => `<td>${p[m.k] == null ? "" : p[m.k].toFixed(m.dg)}</td>`).join("")}</tr>`).join("")}</table>`; };
+    const need = () => [...new Set([byId(CMP.a).run, byId(CMP.b).run])].forEach(r => { if (POS[r]) return; POS[r] = null;
+      if (need.on?.has(r)) return; (need.on ??= new Set()).add(r);
+      poseLoad(r, () => g === routeGen, x => { POS[r] = x; paint(); }).catch(e => { need.on.delete(r); }); });
+    const stop = () => { CMP.on = false; cancelAnimationFrame(CMP.raf); $("#cmp-play").innerHTML = ICON.play; $("#cmp-play").title = "再生"; };
+    const loop = now => { if (!CMP.on || g !== routeGen) return; CMP.t += Math.min(now - CMP.last, 100) / 1000 / 4; CMP.last = now; if (CMP.t > 0.5) CMP.t = -1.2; paint(); CMP.raf = requestAnimationFrame(loop); };
+    $("#cmp-play").onclick = () => { if (CMP.on) return stop(); CMP.on = true; CMP.last = performance.now(); $("#cmp-play").innerHTML = ICON.pause; $("#cmp-play").title = "一時停止"; CMP.raf = requestAnimationFrame(loop); };
+    $("#cmp-t").oninput = e => { const v = +e.target.value; stop(); CMP.t = v; paint(); };
+    ["a", "b"].forEach(k => { const el = $("#cmp-" + k); el.value = CMP[k]; el.onchange = () => { CMP[k] = el.value; need(); paint(); table(); }; });
+    $("#cmp-ev").querySelectorAll("button").forEach(b => b.onclick = () => { CMP.ev = b.dataset.e; $("#cmp-ev").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); CMP.t = 0; paint(); });
+    paint(); table(); need();
+  }
 }
 
 /* ---------- 解析中 / 確認 ---------- */
@@ -1063,12 +1188,13 @@ function batterSvg(bat, h) {
 }
 const RATES = [0.1, 0.25, 0.5, 1, 2];
 let TRAIL = localStorage.getItem("pitchcut.trail") !== "0";
+let SKEL = localStorage.getItem("pitchcut.skel") === "1";   // 投手の骨格を映像に重ねるか
 let RATE = RATES.includes(+localStorage.getItem("pitchcut.rate")) ? +localStorage.getItem("pitchcut.rate") : 1;
-const KEYS = "Alt+← →  前後の球(PageUp / PageDown でも)\n矢印キー  球種(一球毎の表示。一覧表示では前後の球)\nSpace  再生 / 停止\n, .  1コマ戻す / 進める\n< >  再生速度を下げる / 上げる\nR  もう一度\nF  全画面\nT  投球の軌跡を表示 / 隠す\n動画をクリック  再生 / 停止\nA  今の位置に投球を追加\nDel  外す / 戻す\n1〜9  球種\nEnter  点線の候補の球種にする\nコース表の薄い緑の行  ボールの高さの候補(打者の膝〜胸を物差しにした推測)\nB  打者の左右\nホイール / + −  動画を拡大(ドラッグで移動、ダブルクリックか 0 で等倍)";
-const KEYS_EN = "Alt+← →  Previous / next pitch (PageUp / PageDown too)\nArrow keys  Pitch type (one-pitch view; previous / next pitch in the list view)\nSpace  Play / pause\n, .  Back / forward one frame\n< >  Slower / faster\nR  Replay\nF  Full screen\nT  Show / hide the ball track\nClick video  Play / pause\nA  Add a pitch here\nDel  Exclude / restore\n1〜9  Pitch type\nEnter  Accept the dashed suggestion\nB  Batter side\nWheel / + −  Zoom the video (drag to pan, double-click or 0 to reset)";
+const KEYS = "Alt+← →  前後の球(PageUp / PageDown でも)\n矢印キー  球種(一球毎の表示。一覧表示では前後の球)\nSpace  再生 / 停止\n, .  1コマ戻す / 進める\n< >  再生速度を下げる / 上げる\nR  もう一度\nF  全画面\nT  投球の軌跡を表示 / 隠す\nK  投手の骨格を表示 / 隠す\n動画をクリック  再生 / 停止\nA  今の位置に投球を追加\nDel  外す / 戻す\n1〜9  球種\nEnter  点線の候補の球種にする\nコース表の薄い緑の行  ボールの高さの候補(打者の膝〜胸を物差しにした推測)\nB  打者の左右\nホイール / + −  動画を拡大(ドラッグで移動、ダブルクリックか 0 で等倍)";
+const KEYS_EN = "Alt+← →  Previous / next pitch (PageUp / PageDown too)\nArrow keys  Pitch type (one-pitch view; previous / next pitch in the list view)\nSpace  Play / pause\n, .  Back / forward one frame\n< >  Slower / faster\nR  Replay\nF  Full screen\nT  Show / hide the ball track\nK  Show / hide the pitcher's skeleton\nClick video  Play / pause\nA  Add a pitch here\nDel  Exclude / restore\n1〜9  Pitch type\nEnter  Accept the dashed suggestion\nB  Batter side\nWheel / + −  Zoom the video (drag to pan, double-click or 0 to reset)";
 function viewHelp() {
   $("#main").innerHTML = `<div class="panel helpdoc">${LANG === "en" ? `
-<div class="toc"><a href="#h-flow">Workflow</a><a href="#h-review">Review screen</a><a href="#h-keys">Keys</a><a href="#h-sheets">Google Sheets</a><a href="#h-gun">Speed and radar gun</a><a href="#h-shoot">Filming tips</a></div>
+<div class="toc"><a href="#h-flow">Workflow</a><a href="#h-review">Review screen</a><a href="#h-motion">Mechanics</a><a href="#h-keys">Keys</a><a href="#h-sheets">Google Sheets</a><a href="#h-gun">Speed and radar gun</a><a href="#h-shoot">Filming tips</a></div>
 <h2 id="h-flow">Workflow</h2>
 <ol>
 <li><b>Add videos</b>: in the video folder, make one folder per game (e.g. <code>2025_09_12_Opponent</code>) and put one video per inning in it. Put the inning in the file name (e.g. <code>_1回</code>, or <code>_1回表</code> / <code>_1回裏</code> for top / bottom) and it is read automatically.</li>
@@ -1087,6 +1213,13 @@ function viewHelp() {
 <h3>Location</h3>
 <p>A 5×5 grid: the inner 3×3 (thick frame) is the strike zone, the outer ring is out of the zone. Seen from the catcher; the batter's side is inside. The pale green row is a height suggestion measured against the batter's knees and chest.</p>
 
+<h2 id="h-motion">Mechanics</h2>
+<p>The figure button on the video (K) draws the pitcher's skeleton over it. The thick line is the throwing arm. For older results the skeletons are measured in the background the first time, a few seconds per pitch. They are estimates, and can be off where the arm is hidden or moving fast.</p>
+<p>Mechanics under Results shows, besides the graphs:</p>
+<ul><li><b>Change from the first two innings</b>: innings where the motion changed are green.</li>
+<li><b>Mechanics by pitch type</b>: whether the motion differs by pitch type. Only pitches with a type entered are used.</li>
+<li><b>Overlay two pitches</b>: two skeletons lined up at landing or release.</li></ul>
+<p>Green only means larger than the usual scatter. It does not prove fatigue or a tell; check the video.</p>
 <h2 id="h-keys">Keys</h2>
 <table>${KEYS_EN.split("\n").map(l => { const m = l.match(/^(\S+(?: \S+)*?)\s{2,}(.*)$/); return m ? `<tr><td><kbd>${esc(m[1])}</kbd></td><td>${esc(m[2])}</td></tr>` : ""; }).join("")}</table>
 <h2 id="h-sheets">Send to Google Sheets</h2>
@@ -1113,7 +1246,7 @@ function viewHelp() {
 <li>Zoom so the pitcher fills about a third of the frame for steadier mechanics numbers.</li></ul>
 
 ` : `
-<div class="toc"><a href="#h-flow">使い方の流れ</a><a href="#h-review">確認画面</a><a href="#h-keys">キー操作</a><a href="#h-sheets">スプレッドシート連携</a><a href="#h-gun">球速とガン</a><a href="#h-shoot">撮り方のコツ</a></div>
+<div class="toc"><a href="#h-flow">使い方の流れ</a><a href="#h-review">確認画面</a><a href="#h-motion">投球動作</a><a href="#h-keys">キー操作</a><a href="#h-sheets">スプレッドシート連携</a><a href="#h-gun">球速とガン</a><a href="#h-shoot">撮り方のコツ</a></div>
 <h2 id="h-flow">使い方の流れ</h2>
 <ol>
 <li><b>動画を置く</b>: 動画フォルダの中に、試合ごとのフォルダ(例: <code>2026_03_06_相手校</code>)を作り、イニングごとの動画を入れます。ファイル名に <code>_1回</code> や <code>_1回裏</code> のようにイニングを入れると、自動で読み取ります。</li>
@@ -1132,6 +1265,13 @@ function viewHelp() {
 <h3>コース</h3>
 <p>5×5 のマスで、太枠の内側(3×3)がストライクゾーン、外側の1周がボールゾーンです。捕手から見た向きで、打者の姿の側が内角です。薄い緑の行は、打者の膝〜胸を物差しにした高さの候補です。</p>
 
+<h2 id="h-motion">投球動作</h2>
+<p>確認画面の動画の人の形のボタン(K)で、投手の骨格を映像に重ねます。太い線が投げる腕です。前に解析した結果では、初めて押したときに裏で測るので、1球に数秒かかります。骨格は推定なので、腕が体に隠れる所や速く振る所ではずれることがあります。</p>
+<p>結果一覧の「動作」で、試合ごとのグラフのほかに次の3つを見られます。</p>
+<ul><li><b>序盤との動きの差</b>: 最初の2イニングと比べて、動きが変わった回を緑で示します。</li>
+<li><b>球種ごとの動きの差</b>: 球種によって動きが違うかを見ます。球種を入れた球だけが対象です。</li>
+<li><b>2球を重ねる</b>: 選んだ2球の骨格を、着地かリリースの瞬間で合わせて重ねます。</li></ul>
+<p>緑は「ばらつきより大きい差」というだけで、疲れや癖と決まったわけではありません。映像で確かめてください。</p>
 <h2 id="h-keys">キー操作</h2>
 <table>${KEYS.split("\n").map(l => { const m = l.match(/^(\S+(?: \S+)*?)\s{2,}(.*)$/); return m ? `<tr><td><kbd>${esc(m[1])}</kbd></td><td>${esc(m[2])}</td></tr>` : ""; }).join("")}</table>
 <h2 id="h-sheets">スプレッドシート連携</h2>
@@ -1234,8 +1374,8 @@ function viewReview(id, st) {
     <div>
       ${res.hint ? `<div class="hint">${esc(res.hint)}</div>` : ""}
       ${(res.videos || []).filter(v => v.warning).map(v => `<div class="hint">${esc(v.video)}: ${esc(v.warning)}</div>`).join("")}
-      <div class="stage" id="stage"><video id="vid" preload="auto" playsinline></video><svg class="trail" id="trail" preserveAspectRatio="xMidYMid meet"></svg>
-        <div class="vbadge"><span id="vb-no"></span><span id="vb-kmh"></span></div>
+      <div class="stage" id="stage"><video id="vid" preload="auto" playsinline></video><svg class="trail" id="trail" preserveAspectRatio="xMidYMid meet"></svg><svg class="trail" id="skel" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="vbadge"><span id="vb-no"></span><span id="vb-kmh"></span><span id="vb-sk"></span></div>
         <button class="zreset" id="zreset" title="等倍に戻す (0 / ダブルクリック)" hidden></button>
         <div class="vctl" id="vctl">
           <div class="ftl" id="ftl" title="今の球の前後(クリック・ドラッグで移動)"><div class="fticks" id="fticks"></div><div class="frel" id="frel"></div><div class="fhead" id="fhead"></div></div>
@@ -1253,6 +1393,7 @@ function viewReview(id, st) {
             <span class="vrate"><button class="vb vtxt" id="ratebtn" title="再生速度 (< >)">1×</button>
               <div class="rmenu" id="rate" hidden>${RATES.slice().reverse().map(r => `<button data-r="${r}">${r}×</button>`).join("")}</div></span>
             <button class="vb ${TRAIL ? "on" : ""}" id="trailbtn" title="投球の軌跡 (T)">${ICON.trail}</button>
+            <button class="vb ${SKEL ? "on" : ""}" id="skelbtn" title="投手の骨格 (K)">${ICON.skel}</button>
             <button class="vb" id="fs" title="全画面 (F)">${ICON.fs}</button>
             ${help(KEYS)}
           </div>
@@ -1293,7 +1434,7 @@ function viewReview(id, st) {
     if (rot === "ccw" || rot === "cw") {
       Object.assign(vid.style, {width: H + "px", height: W + "px", transform: `${zt} rotate(${rot === "ccw" ? -90 : 90}deg)`});
     } else Object.assign(vid.style, {width: W + "px", height: H + "px", transform: zt});
-    Object.assign($("#trail").style, {width: W + "px", height: H + "px", transform: zt});
+    for (const q of ["#trail", "#skel"]) Object.assign($(q).style, {width: W + "px", height: H + "px", transform: zt});
     const zb = $("#zreset"); zb.hidden = Z === 1; zb.textContent = `×${Z.toFixed(1)}`;
     stage.classList.toggle("zoomed", Z > 1);
   };
@@ -1367,9 +1508,28 @@ function viewReview(id, st) {
     trailSvg.innerHTML = `<polyline points="${pts.map(p => p.map(v => v.toFixed(1)).join(",")).join(" ")}" stroke-width="${(r * 0.9).toFixed(1)}"/>`
       + `<circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="${r.toFixed(1)}"/>`;
   };
+  // 投手の骨格: リリースの前1.6秒〜後0.4秒だけ、映像に重ねる
+  let POSES = {}, poseOn = false;
+  const skelEl = $("#skel");
+  const drawSkel = t => {
+    const name = P[cur]?.name, vert = ["ccw", "cw"].includes(rotOf[name]), vw = vert ? vid.videoHeight : vid.videoWidth, vh = vert ? vid.videoWidth : vid.videoHeight;
+    let h = "";
+    if (SKEL && vw) for (const p of P) {
+      const s = p.name === name && !p.del && POSES[p.name + "|" + (+p.t).toFixed(2)];
+      const q = s && s.xy && poseAt(s, t); if (!q) continue;
+      skelEl.setAttribute("viewBox", `0 0 ${vw} ${vh}`); skelEl.style.setProperty("--sw", Math.max(vw / 640, s.stand / 1e4 * vh / 45).toFixed(1));
+      h = skelSvg(q, s, v => [v[0] * vw, v[1] * vh]); break;
+    }
+    if (h || skelEl.childElementCount) skelEl.innerHTML = h;
+  };
+  const skelStart = () => { if (!SKEL || poseOn) return; poseOn = true;
+    poseLoad(id, () => gSkel === routeGen, r => { POSES = r.pitches; $("#vb-sk").textContent = SKEL ? poseMsg(r) : ""; if (vid.paused) tick(); })
+      .catch(() => { poseOn = false; if (gSkel === routeGen) $("#vb-sk").textContent = ""; }); };
+  const gSkel = routeGen;
   const tick = () => {
     const d = vid.duration || 0, t = vid.currentTime;
-    drawTrail(t);
+    const tf = lastMT != null && Math.abs(lastMT - t) < 0.12 ? lastMT + 0.001 : t;   // いま画面に出ているコマの時刻
+    drawTrail(tf); drawSkel(tf);
     $("#now").textContent = fmtT(t);
     if (d) { const x = (t / d * 100) + "%"; $("#tlfill").style.width = x; $("#tlhead").style.left = x; }
     const f = (t - FW[0]) / (FW[1] - FW[0]);
@@ -1585,6 +1745,11 @@ function viewReview(id, st) {
   $("#play").onclick = togglePlay;
   vid.onplay = () => { $("#play").innerHTML = ICON.pause; $("#play").title = "一時停止 (Space)"; wake(); };
   vid.onpause = () => { $("#play").innerHTML = ICON.play; $("#play").title = "再生 (Space)"; wake(); };
+  $("#skelbtn").onclick = e => {
+    SKEL = !SKEL; localStorage.setItem("pitchcut.skel", SKEL ? "1" : "0"); if (!SKEL) $("#vb-sk").textContent = "";
+    $("#skelbtn").classList.toggle("on", SKEL); e?.currentTarget?.blur?.(); skelStart(); tick();
+  };
+  skelStart();
   // 全画面: 使えないときはウィンドウいっぱいに広げる
   $("#trailbtn").onclick = e => {
     TRAIL = !TRAIL; localStorage.setItem("pitchcut.trail", TRAIL ? "1" : "0");
@@ -1606,7 +1771,7 @@ function viewReview(id, st) {
   setRate(RATE);
   // コマ送り: 1コマの長さは再生中に実際のフレーム間隔から測る(測れるまでは 30fps とみなす)
   lastMT = null;
-  const onFrame = (_, m) => { if (lastMT != null) { const d = m.mediaTime - lastMT; if (d > 0.004 && d < FD * 1.5) FD = Math.min(FD, d); } lastMT = m.mediaTime; vid.requestVideoFrameCallback(onFrame); };
+  const onFrame = (_, m) => { if (lastMT != null) { const d = m.mediaTime - lastMT; if (d > 0.004 && d < FD * 1.5) FD = Math.min(FD, d); } lastMT = m.mediaTime; if (vid.paused) tick(); vid.requestVideoFrameCallback(onFrame); };
   if (vid.requestVideoFrameCallback) vid.requestVideoFrameCallback(onFrame);
   vid.addEventListener("seeking", () => lastMT = null);
   const step = n => { vid.pause(); vid.currentTime = Math.max(0, vid.currentTime + n * FD + 1e-4); };
@@ -1723,6 +1888,7 @@ function viewReview(id, st) {
     else if (e.key === "r" || e.key === "R") seek(cur);
     else if (e.key === "f" || e.key === "F") $("#fs").click();
     else if (e.key === "t" || e.key === "T") $("#trailbtn").click();
+    else if (e.key === "k" || e.key === "K") $("#skelbtn").click();
     else if (e.key === "Escape" && $("#stage")?.classList.contains("full")) $("#fs").click();
     else if (e.key === "+" || e.key === ";") zoomAt(Z * 1.25);
     else if (e.key === "-") zoomAt(Z / 1.25);

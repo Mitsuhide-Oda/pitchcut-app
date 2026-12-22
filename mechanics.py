@@ -55,9 +55,9 @@ def smooth(a, k=3):
     return out
 
 
-def measure(video, rotate, mound, release, home_x, body, size=None, exact=True, arm_hint=None, debug=False):
+def measure(video, rotate, mound, release, home_x, body, size=None, exact=True, arm_hint=None, debug=False, keep=False):
     """1球ぶんの投球動作の数字。release はリリースの時刻。ボールの軌跡から取れた時刻なら exact=True、
-    検出の時刻(±0.5秒)なら exact=False。取れなければ None"""
+    検出の時刻(±0.5秒)なら exact=False。取れなければ None。keep なら、映像に重ねる骨格を "_pose" に付ける"""
     size = size or balltrack.probe(video)
     W, H = (size[1], size[0]) if rotate in ("ccw", "cw") else (size[0], size[1])
     fps = size[2]
@@ -143,6 +143,9 @@ def measure(video, rotate, mound, release, home_x, body, size=None, exact=True, 
                ext=round(float(ext), 2), tilt=round(tilt), t_hold=round(float(ts[b_] - ts[a_]), 2), t_lift=round(float(ts[ip] - ts[b_]), 2),
                t_plant=round(float(ts[ir] - ts[ip]), 2), d_rel=round(float(ts[ir] - release), 2), arm="L" if arm[1] == LWR else "R",
                conf=round(float(np.mean(sc[[il, ip, hi]][:, [arm[0], arm[1], LANK, RANK, LKNE, RKNE]])), 2))
+    if keep:
+        import poses
+        out["_pose"] = poses.pack(ts, xy, sc, W, H, il, ip, hi, ir, release if exact else ts[ir], out["arm"], d, gy, stand, back)
     if debug:
         out["_dbg"] = dict(ts=ts, xy=xy, il=il, ip=ip, ir=ir, box=(x0, y0, bw, bh), frames=frames, arm=arm, hi=hi)
     return out
@@ -171,7 +174,7 @@ def make_body(device="auto"):
         return mk("cpu")   # GPU で動かせなければ CPU で
 
 
-def measure_pitch(video, info, p, body, size, W, arm_hint=None):
+def measure_pitch(video, info, p, body, size, W, arm_hint=None, keep=False):
     """結果の1球(p)について。マウンドは区間ごとの位置から選ぶ"""
     tr = p.get("track") or {}
     ms = balltrack.mounds_of(info)
@@ -180,4 +183,4 @@ def measure_pitch(video, info, p, body, size, W, arm_hint=None):
     m = balltrack.mound_at(ms, t)
     hx = (tr.get("home") or [None])[0]
     hx = hx * W if hx is not None else (W * 0.87 if m["x"] < W / 2 else W * 0.13)
-    return measure(video, info.get("rotate"), m, t, hx, body, size, exact=bool(tr.get("release")), arm_hint=arm_hint)
+    return measure(video, info.get("rotate"), m, t, hx, body, size, exact=bool(tr.get("release")), arm_hint=arm_hint, keep=keep)

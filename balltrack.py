@@ -23,6 +23,15 @@ def probe(video):
     return (s["height"], s["width"], num / den) if quarter else (s["width"], s["height"], num / den)
 
 
+def lag(video, t0):
+    """-ss t0 で読んだ最初のコマの本当の時刻と t0 の差(秒)。読めなければ 0"""
+    p = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-read_intervals", f"{max(t0 - 0.1, 0):.3f}%{t0 + 0.5:.3f}",
+                        "-show_entries", "packet=pts_time", "-of", "csv=p=0", video], capture_output=True, text=True, creationflags=NOWIN)
+    ts = [float(x.strip(", ")) for x in p.stdout.split() if x.strip(", ").replace(".", "", 1).isdigit()]
+    d = min((x - t0 for x in ts if x >= t0 - 0.0005), default=0.0)
+    return max(d, 0.0) if d < 0.05 else 0.0
+
+
 def scale_of(w, h):
     """縮める割合。4K などの大きい動画も、ボールが同じくらいの大きさになるように長い辺を 1440 までにする"""
     return min(SC, 1440 / max(w, h))

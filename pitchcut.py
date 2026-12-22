@@ -481,12 +481,13 @@ PROXY_ENCODERS = (("nv12", ["h264_mf", "-b:v", "3M"]), ("yuv420p", ["libopenh264
 
 def start_proxy(video, path):
     """確認画面用の軽い動画(長辺1280・H.264・0.5秒ごとにキーフレーム)を作り始める。
+    iPhone の動画はコマの間隔が一定でない。vfr を付けて元の時刻のまま変換しないと、後ろのほうで1〜2コマ遅れ、重ねる線がずれる。
     HEVC 拡張機能のない PC でも再生でき、シークやコマ送りも速い。返り値は終わるのを待つ関数"""
     def run():
         for pix, enc in PROXY_ENCODERS:
             for hw in (["-hwaccel", "d3d11va"], []):
                 r = subprocess.run(["ffmpeg", "-v", "error", "-y", *hw, "-i", video, "-map", "0:v:0", "-map", "0:a:0?",
-                                    "-vf", f"scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))',format={pix}", "-c:v", enc[0], *enc[1:], "-g", "15",
+                                    "-vf", f"scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))',format={pix}", "-fps_mode", "vfr", "-c:v", enc[0], *enc[1:], "-g", "15",
                                     "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", path + ".tmp.mp4"],
                                    capture_output=True, text=True, encoding="utf-8", errors="replace",
                                    creationflags=NOWIN)
@@ -628,6 +629,7 @@ def main(argv=None):
             body = mk("cpu")
 
     pitches, vinfo, t_start = [], [], time.time()
+    skel = {}   # 球ごとの投手の骨格(画面で映像に重ねる)
     for vi, video in enumerate(a.video):
         name = os.path.basename(video)
         if [os.path.basename(x) for x in a.video].count(name) > 1:   # 別のフォルダに同じ名前の動画があっても、球と動画を取り違えないように
@@ -690,9 +692,15 @@ def main(argv=None):
                     for e in order:
                         hint = max(set(arms), key=arms.count) if arms and not (e.get("track") or {}).get("release") else None
                         try:
-                            e["mech"] = mechanics.measure_pitch(video, info, {"name": name, **e}, body, size, W, hint)
+                            e["mech"] = mechanics.measure_pitch(video, info, {"name": name, **e}, body, size, W, hint, keep=True)
                         except Exception:
                             e["mech"] = None
+                        s = (e["mech"] or {}).pop("_pose", None)
+                        try:
+                            import poses
+                            skel[f"{name}|{e['t']:.2f}"] = poses.settle(video, e, s) or {}
+                        except Exception:
+                            skel[f"{name}|{e['t']:.2f}"] = s or {}
                         if e["mech"] and (e.get("track") or {}).get("release"): arms.append(e["mech"]["arm"])
                     log(f"    投球動作: {sum(1 for e in ev if e.get('mech'))}/{len(ev)} 球")
                 except Exception as e:
@@ -735,6 +743,12 @@ def main(argv=None):
 .c{{border:2px solid #2a7;padding:4px}}img{{width:100%}}</style>
 <h1>{html.escape(a.date or '')} {html.escape(a.inning or '')}(検出方式: {a.mode})</h1>
 <p><b>{msg}</b>。サムネイルはリリース直前(投手が投げているはず)。</p>{'<p><b>ヒント:</b> ' + html.escape(hint) + '</p>' if hint else ''}<ul>{notes}</ul><div class=g>{''.join(cells)}</div>""")
+    if skel:
+        try:
+            import poses
+            poses.save(a.out, skel)
+        except Exception as e:
+            log(f"    注意: 骨格を保存できませんでした({e})")
     with open(os.path.join(a.out, "result.json.tmp"), "w", encoding="utf-8") as f:
         json.dump({"summary": msg, "match": match, "mode": a.mode, "videos": vinfo,
                    "n_rec": n_rec, "hint": hint, "date": a.date, "inning": a.inning, "lead": a.lead,

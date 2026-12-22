@@ -9,7 +9,7 @@
   - 結果の確認: 投球ごとに動画をその位置から再生、誤検出の削除・見逃しの追加
   - 球種・コースの入力と CSV 書き出し
 """
-import argparse, json, os, re, subprocess, sys, threading, time, urllib.parse, uuid, webbrowser
+import argparse, functools, json, os, re, subprocess, sys, threading, time, urllib.parse, uuid, webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 FROZEN = getattr(sys, "frozen", False)
@@ -472,9 +472,9 @@ def game_mech(date):
             q = rvp.get(f"{p.get('name')}|{float(p['t']):.2f}", {})
             if q.get("del"): continue
             m = p.get("mech") or {}
-            ps.append({"i": i + 1, "type": q.get("type") or "", "kmh": round((p.get("track") or {}).get("kmh") * fx) if (p.get("track") or {}).get("kmh") else None,
-                       **({k: m.get(k) for k in ("top_h", "rel_h", "elb_p", "stride", "lift", "tilt")} if m.get("conf", 0) >= 0.5 else {})})
-        out.append({"id": r["id"], "inning": r["inning"], "folder": r["folder"], "pitches": ps})
+            ps.append({"i": i + 1, "key": f"{p.get('name')}|{float(p['t']):.2f}", "type": q.get("type") or "", "kmh": round((p.get("track") or {}).get("kmh") * fx) if (p.get("track") or {}).get("kmh") else None,
+                       **({k: m.get(k) for k in ("top_h", "rel_h", "elb_p", "stride", "lift", "tilt", "t_plant")} if m.get("conf", 0) >= 0.5 else {})})
+        out.append({"id": r["id"], "cam": cam_of(res), "inning": r["inning"], "pitcher": r["pitcher"], "folder": r["folder"], "pitches": ps})
     out.sort(key=lambda x: (x["folder"], inning_key(x["inning"])))
     return out
 
@@ -535,6 +535,57 @@ def export_csv():
     w = csv.DictWriter(buf, fieldnames=EXPORT_COLS, lineterminator="\r\n")
     w.writeheader(); rows = export_rows(); w.writerows(rows)
     return {"csv": "\ufeff" + buf.getvalue(), "n": len(rows), "name": f"pitchcut_all_{time.strftime('%Y%m%d')}.csv"}
+
+
+# ---------- 投手の骨格(映像に重ねる・2球を比べる)。前の結果には、画面で使うときに後から足す ----------
+POSE = {"run": None, "done": 0, "total": 0}   # いま測っている結果と進み具合(重いので1つずつ)
+POSE_LOCK = threading.Lock()
+
+
+def pose_state(jid):
+    """{"pitches": 骨格, "missing": まだ測っていない球の数, "busy", "done", "total"}"""
+    import poses
+    out = os.path.join(RUNS, jid); me = POSE["run"] == jid
+    return {"pitches": poses.load(out), "missing": len(poses.missing(out)), "busy": me, "other": bool(POSE["run"]) and not me,
+            "done": POSE["done"] if me else 0, "total": POSE["total"] if me else 0}
+
+
+def pose_start(jid):
+    """まだの球を裏で測る。ほかの結果を測っている間は False"""
+    with POSE_LOCK:
+        if POSE["run"]: return POSE["run"] == jid
+        POSE.update(run=jid, done=0, total=0)
+    def work():
+        try:
+            import poses
+            poses.run(os.path.join(RUNS, jid), tell=lambda a, b: POSE.update(done=a, total=b))
+        except Exception as e:
+            print("骨格:", e, flush=True)
+        finally:
+            POSE["run"] = None
+    threading.Thread(target=work, daemon=True).start()
+    return True
+
+
+@functools.lru_cache(maxsize=512)
+def frame_size(path, rotate):
+    import balltrack
+    try:
+        w, h, _ = balltrack.probe(path)
+    except Exception:
+        return None
+    return (h, w) if rotate in ("ccw", "cw") else (w, h)
+
+
+def cam_of(res):
+    """投手の写り方 [横の位置 ÷ 画面の幅, 胴の長さ ÷ 画面の高さ]。イニングの間にカメラが動いたかを見る。分からなければ None"""
+    import balltrack
+    v = (res.get("videos") or [{}])[0]
+    ms = [m for m in balltrack.mounds_of(v) or [] if m and m.get("torso")]
+    s = ms and os.path.exists(v.get("path", "")) and frame_size(v["path"], v.get("rotate"))
+    if not s: return None
+    m = sorted(ms, key=lambda m: m["torso"])[len(ms) // 2]
+    return [round(m["x"] / s[0], 3), round(m["torso"] / s[1], 4)]
 
 
 def inside(path, root):
@@ -615,6 +666,9 @@ class H(BaseHTTPRequestHandler):
                 st = job_state(m.group(1))
                 if not st or st["status"] != "done": return self.send_json({"error": "not found"}, 404)
                 return self.send_json(exchange.export_inning(st, job_folder(st["job"]), st["records"]))
+            m = re.match(r"^/api/runs/([\w]+)/pose$", u.path)
+            if m:
+                return self.send_json(pose_state(m.group(1)))
             m = re.match(r"^/api/runs/([\w]+)/clips$", u.path)
             if m:
                 import clips
@@ -731,6 +785,9 @@ class H(BaseHTTPRequestHandler):
                 with FILES:
                     write_json(jp, {**(read_json(jp) or {}), "inning": inn, "pitcher": str(p.get("pitcher") or "").strip()}, indent=1)
                 return self.send_json({"ok": True, "inning": inn})
+            m = re.match(r"^/api/runs/([\w]+)/pose$", u.path)
+            if m and os.path.isdir(os.path.join(RUNS, m.group(1))):
+                return self.send_json({"busy": pose_start(m.group(1))})
             m = re.match(r"^/api/runs/([\w]+)/clips$", u.path)
             if m:   # 投球だけの動画を書き出す。{items: [{name, t, start, label}], one, title} か {stop}
                 import clips
