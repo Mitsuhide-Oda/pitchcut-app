@@ -479,6 +479,63 @@ def game_mech(date):
     return out
 
 
+# 全試合の1球ごとの表(R や Excel で読む用)。列名は英数字、空欄は「分からない」。各列の意味は docs/EXPORT.md
+EXPORT_COLS = ["date", "game", "inning", "half", "pitcher", "batter", "bat_side", "pitch_no", "pitch_type",
+               "zone_row", "zone_col", "in_zone", "result", "note", "kmh", "kmh_track", "speed_fix", "gun_kmh", "track", "drop",
+               "hand_top", "hand_release", "elbow", "stride", "reviewed", "record_src", "run_id", "video", "time"]
+
+
+def export_rows():
+    """解析の終わったイニングを全部、1球1行に。同じイニングを何度か解析したときは、確認済み → 新しいもの を1つだけ"""
+    import pitchtype
+    seen = {}
+    for r in sorted((r for r in list_runs() if r["status"] == "done"), key=lambda r: (not r["reviewed"], -(r.get("created") or 0))):
+        seen.setdefault((r["date"], r["folder"], *inning_key(r["inning"])), r)
+    G = gun_groups()
+    tf = lambda b: "TRUE" if b else "FALSE"
+    rows = []
+    for r in sorted(seen.values(), key=lambda r: (r["date"], r["folder"], inning_key(r["inning"]))):
+        st = job_state(r["id"]) or {}
+        res, rv, recs = st.get("result") or {}, st.get("review") or {}, st.get("records") or []
+        src = {pitchtype.key(p): p for p in res.get("pitches", [])}
+        feats, fx = pitchtype.run_features(res), speed_fix(r["id"], G)
+        throws = rv.get("throws") or (st.get("job") or {}).get("throws")
+        ps = [p for p in (rv.get("pitches") if rv.get("pitches") is not None else res.get("pitches", [])) if not p.get("del")]
+        n, h = inning_key(r["inning"])
+        bat = None
+        for i, p in enumerate(ps):
+            k = pitchtype.key(p); q = src.get(k, {}); t = q.get("track") or {}; mc = q.get("mech") or {}
+            rec = recs[i] if i < len(recs) else {}
+            bat = p.get("bat") or bat
+            side = p.get("bat") or rec.get("side") or bat
+            if side == "両": side = {"右": "左", "左": "右"}.get(throws)
+            cell = p.get("cell") if p.get("cell") is not None else rec.get("cell")
+            cr, cc = (cell // 5 + 1, cell % 5 + 1) if isinstance(cell, int) else ("", "")
+            f, ok = feats.get(k), mc.get("conf", 0) >= 0.5
+            rows.append({
+                "date": (exchange.parse_date(r["date"]) or r["date"] or "").replace("/", "-"), "game": r["folder"],
+                "inning": n or "", "half": {"裏": "bottom"}.get(h, "top" if "表" in (r["inning"] or "") else ""),
+                "pitcher": rec.get("pitcher") or r["pitcher"], "batter": rec.get("batter", ""), "bat_side": {"右": "R", "左": "L"}.get(side or "", ""),
+                "pitch_no": i + 1, "pitch_type": p.get("type") or rec.get("type", ""),
+                "zone_row": cr, "zone_col": cc, "in_zone": tf(2 <= cr <= 4 and 2 <= cc <= 4) if cr else "",
+                "result": rec.get("result", ""), "note": rec.get("note", ""),
+                "kmh": round(t["kmh"] * fx) if t.get("kmh") else "", "kmh_track": t.get("kmh") or "", "speed_fix": round(fx, 3),
+                "gun_kmh": p.get("r_gun") or "", "track": ("part" if t.get("part") else "full") if t.get("kmh") else "",
+                "drop": round(f[1] * 100, 1) if f else "",
+                "hand_top": mc.get("top_h", "") if ok else "", "hand_release": mc.get("rel_h", "") if ok else "",
+                "elbow": mc.get("elb_p", "") if ok else "", "stride": mc.get("stride", "") if ok else "",
+                "reviewed": tf(r["reviewed"]), "record_src": "records" if rec else "", "run_id": r["id"], "video": p.get("name"), "time": p.get("t")})
+    return rows
+
+
+def export_csv():
+    import csv, io
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=EXPORT_COLS, lineterminator="\r\n")
+    w.writeheader(); rows = export_rows(); w.writerows(rows)
+    return {"csv": "\ufeff" + buf.getvalue(), "n": len(rows), "name": f"pitchcut_all_{time.strftime('%Y%m%d')}.csv"}
+
+
 def inside(path, root):
     try:
         return os.path.commonpath([os.path.realpath(path), os.path.realpath(root)]) == os.path.realpath(root)
@@ -550,6 +607,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(records_brief())
             if u.path == "/api/game":
                 return self.send_json(game_mech(q["date"]))
+            if u.path == "/api/export":   # 全試合の1球ごとの表
+                return self.send_json(export_csv())
             m = re.match(r"^/api/runs/([\w]+)/export$", u.path)   # 外向けの形(docs/FORMAT.md)
             if m:
                 st = job_state(m.group(1))

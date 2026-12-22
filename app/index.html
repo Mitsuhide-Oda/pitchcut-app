@@ -547,7 +547,7 @@ const EN = {
   "日付を入れてください": "Enter the date", "何回かを入れてください": "Enter the inning number", "表か裏を選んでください": "Choose top or bottom",
   "1球ずつ": "One file per pitch", "1本につなぐ": "Joined into one file", "動画を書き出しました": "Videos saved", "書き出しを止めました": "Export stopped", "書き出す球がありません": "No pitches to export",
   "投球だけの動画を「ビデオ」フォルダに書き出します。外した球は入りません": "Saves video of the pitches only to your Videos folder. Removed pitches are left out.",
-  "解析": "Analyze", "結果一覧": "Results", "投手": "Pitchers", "ヘルプ": "Help", "自動で解析": "Auto-analyze", "一球毎": "One pitch",
+  "解析": "Analyze", "結果一覧": "Results", "表を書き出す": "Export table", "全試合の1球ごとの表(CSV)。R や Excel で読めます": "Every pitch of every game as one table (CSV), for R or Excel", "投手": "Pitchers", "ヘルプ": "Help", "自動で解析": "Auto-analyze", "一球毎": "One pitch",
   "設定": "Settings", "シート用にコピー": "Copy for sheet", "CSV 書き出し": "CSV", "シートへ送る": "Send to sheet", "スプレッドシート連携": "Google Sheets", "つないで保存": "Connect and save", "ウェブアプリの URL": "Web app URL", "合言葉": "Passphrase", "書き込むシート": "Sheet to write to", "受け口のコードをコピー": "Copy receiver code", "検出": "DETECTED", "記録": "LOGGED", "一致": "MATCH",
   "球種": "PITCH TYPE", "コース": "LOCATION", "結果": "RESULT", "打球方向": "DIRECTION", "打球性質": "CONTACT", "備考": "NOTE", "ガン": "Radar",
   "保存しました": "Saved", "保存中…": "Saving…", "保存できませんでした。やり直しています…": "Could not save. Retrying…", "外す": "Exclude", "戻す": "Restore", "この球を除外": "Exclude pitch",
@@ -845,9 +845,19 @@ async function sheetsSend(body, done) {
 
 async function viewRuns() {
   clearTimeout(timer);
-  $("#main").innerHTML = `<div class="panel"><h2 style="display:flex;align-items:center;gap:12px">結果一覧<button class="btn" id="recs" style="margin-left:auto">記録を読み込む</button><button class="btn" id="sheets">スプレッドシート連携</button></h2><div id="tbl" class="muted">読み込み中…</div></div>`;
+  $("#main").innerHTML = `<div class="panel"><h2 style="display:flex;align-items:center;gap:12px">結果一覧<button class="btn" id="exportall" style="margin-left:auto" title="全試合の1球ごとの表(CSV)。R や Excel で読めます">表を書き出す</button><button class="btn" id="recs">記録を読み込む</button><button class="btn" id="sheets">スプレッドシート連携</button></h2><div id="tbl" class="muted">読み込み中…</div></div>`;
   $("#sheets").onclick = async () => { await sheetsCfg(); sheetsDialog(); };
   $("#recs").onclick = recordsDialog;
+  $("#exportall").onclick = async e => {
+    const b = e.currentTarget; b.disabled = true;
+    try {
+      const {csv, name} = await api("/api/export");
+      // アプリ版は保存ダイアログで保存。ブラウザで開いているときはダウンロード
+      const r = await api("/api/savecsv", {name, csv});
+      if (!r.saved && !r.cancel) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv"})); a.download = name; a.click(); }
+    } catch (err) { alert(err.message); }
+    b.disabled = false;
+  };
   const g = routeGen;
   let runs;
   try { runs = await api("/api/runs"); } catch (e) { if (g === routeGen) $("#tbl").textContent = e.message; return; }
