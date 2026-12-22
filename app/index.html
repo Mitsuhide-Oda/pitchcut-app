@@ -144,6 +144,9 @@ tr.click:hover td{background:var(--soft)}
 .pitch .tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px;white-space:nowrap}
 .pitch .course{font-size:12px;margin-top:3px;min-height:18px}
 .pitch .tags input{width:110px;padding:2px 6px;border:1px solid var(--line);border-radius:var(--r);font-size:13px}
+.pitch .tags input.rgun{width:56px}
+.gunl{display:flex;align-items:center;gap:6px}
+.gunl input{width:64px}
 .added{color:var(--sub);font-size:11px;font-weight:600;border:1px solid var(--line);padding:0 4px;margin-left:4px}
 /* コース: 角なしの 5×5。線は gap で引き、ストライクゾーンは太枠 */
 .zone,.bigzone{position:relative;display:grid;gap:1px;background:var(--line);border:1px solid var(--line);width:max-content}
@@ -546,7 +549,7 @@ const EN = {
   "投球だけの動画を「ビデオ」フォルダに書き出します。外した球は入りません": "Saves video of the pitches only to your Videos folder. Removed pitches are left out.",
   "解析": "Analyze", "結果一覧": "Results", "投手": "Pitchers", "ヘルプ": "Help", "自動で解析": "Auto-analyze", "一球毎": "One pitch",
   "設定": "Settings", "シート用にコピー": "Copy for sheet", "CSV 書き出し": "CSV", "シートへ送る": "Send to sheet", "スプレッドシート連携": "Google Sheets", "つないで保存": "Connect and save", "ウェブアプリの URL": "Web app URL", "合言葉": "Passphrase", "書き込むシート": "Sheet to write to", "受け口のコードをコピー": "Copy receiver code", "検出": "DETECTED", "記録": "LOGGED", "一致": "MATCH",
-  "球種": "PITCH TYPE", "コース": "LOCATION", "結果": "RESULT", "打球方向": "DIRECTION", "打球性質": "CONTACT", "備考": "NOTE",
+  "球種": "PITCH TYPE", "コース": "LOCATION", "結果": "RESULT", "打球方向": "DIRECTION", "打球性質": "CONTACT", "備考": "NOTE", "ガン": "Radar",
   "保存しました": "Saved", "保存中…": "Saving…", "保存できませんでした。やり直しています…": "Could not save. Retrying…", "外す": "Exclude", "戻す": "Restore", "この球を除外": "Exclude pitch",
   "右打": "RHB", "左打": "LHB", "右投": "Throws R", "左投": "Throws L", "記録なし": "No record", "追加": "Added", "外した球": "Excluded",
   "等速": "1×", "投球なし": "No pitches", "その他の球種": "Other type", "球種名": "Type name", "ボール": "Ball", "ストライク": "Strike",
@@ -870,7 +873,7 @@ async function viewRuns() {
 
 /* ---------- 試合の投球動作 ---------- */
 const GM = [
-  {k: "kmh", lab: "球速", unit: "km/h", dg: 0, tip: "ボールの軌跡から求めた球速の目安"},
+  {k: "kmh", lab: "球速", unit: "km/h", dg: 0, tip: "ボールの軌跡から求めた球速の目安(ガンの記録を入れた試合は、それに合わせて直した値)"},
   {k: "top_h", lab: "トップの手の高さ", dg: 2, tip: "着地のあと、投げる手がいちばん高く上がったときの高さ。立ったときの鼻〜足首を 1 とする"},
   {k: "elb_p", lab: "着地の肘の高さ", dg: 2, tip: "足が着地したとき、投げる側の肘が肩よりどれだけ上か。胴の長さを 1 とする(肩より下ならマイナス)"},
   {k: "rel_h", lab: "リリースの手の高さ", dg: 2, tip: "腕を振り切ったときの手首の高さ。1コマのずれで動くので、点のばらつきが大きめ"},
@@ -931,7 +934,7 @@ async function viewGame(date) {
     const avg = v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
     return `<tr${k ? "" : ' class="muted"'}><td>${k ? esc(k) : "球種なし"}</td><td>${ps.length}</td><td>${v.length}</td>
       <td>${avg == null ? "" : avg.toFixed(0)}</td><td>${v.length ? v[v.length - 1] : ""}</td><td>${v.length ? v[0] : ""}</td></tr>`; };
-  $("#gspeed").innerHTML = `<h3>球種ごとの球速 <span class="muted">(km/h)</span> ${help("ボールの軌跡から出した球速の目安です(±7%ほどの誤差)。\n軌跡が取れた球だけで計算しています。\n球種は確認画面で入れたもの" + "を使います。")}</h3>
+  $("#gspeed").innerHTML = `<h3>球種ごとの球速 <span class="muted">(km/h)</span> ${help("ボールの軌跡から出した球速の目安です。\n手を離れてから本塁までの平均なので、ガンより低めに出ます。確認画面でガンの球速を入れた試合は、それに合わせて直します。\n軌跡が取れた球だけで計算しています。\n球種は確認画面で入れたもの" + "を使います。")}</h3>
     <table class="gst"><tr><th>球種</th><th>球数</th><th>測れた球</th><th>平均</th><th>最速</th><th>最遅</th></tr>${order.map(srow).join("")}</table>`;
   $("#gty")?.querySelectorAll("button").forEach(b => b.onclick = () => { ty = b.dataset.t; $("#gty").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); draw(); });
   draw();
@@ -1151,9 +1154,17 @@ function viewReview(id, st) {
   const sugRow = p => { const s = sugOf(p); return p.cell == null && s && s.row != null ? s.row : null; };
   const sugType = p => { const s = sugOf(p); return s && s.type && s.conf >= 0.5 && TYPES.includes(s.type) ? s.type : null; };
   // 途中までしか追えなかった球は、曲がりが出ない(追い始めが遅ければ球速も出ない)
-  const spd = p => { const g = sugOf(p), t = trk(p); if (g && g.kmh != null) return `${Math.round(g.kmh)} km/h 曲がり ${Math.round(g.bend * 100)}`; return t && t.kmh ? `約${t.kmh} km/h` : ""; };
-  const SPD_TIP = "軌跡から求めた目安。球速は30fpsの動画で ±7% ほどずれる。曲がりは直線から下へそれる量(大きいほどよく曲がって落ちる)。「約」は途中までの軌跡から求めた値";
-  const metrics = p => { const x = spd(p); return x ? `<span class="kmh" title="${SPD_TIP}">${x}</span>` : ""; };
+  // ガン補正: 軌跡からの球速は手を離れてから本塁までの平均なので、ガンより低く出る。ガンの球速を入れた球があれば、その比(中央値)を掛ける。
+  // この回 + 同じ試合のほかの回の記録 → なければほかの試合の記録
+  const GUN = st.gun || {game: [], all: []};
+  const med = a => { const b = [...a].sort((x, y) => x - y), n = b.length; return n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2; };
+  const gunFix = () => { const own = P.filter(p => !p.del).map(p => { const g = +p.r_gun, t = trk(p); return g >= 60 && g <= 170 && t && !t.part && t.kmh ? g / t.kmh : 0; }).filter(x => x > .8 && x < 1.4);
+    const g = [...own, ...GUN.game]; return g.length ? {f: med(g), n: g.length, same: true} : GUN.all.length ? {f: med(GUN.all), n: GUN.all.length, same: false} : null; };
+  const spd = p => { const g = sugOf(p), t = trk(p), f = gunFix()?.f || 1; if (g && g.kmh != null) return `${Math.round(g.kmh * f)} km/h 曲がり ${Math.round(g.bend * 100)}`; return t && t.kmh ? `約${Math.round(t.kmh * f)} km/h` : ""; };
+  const spdTip = () => { const x = gunFix(); return "軌跡から求めた目安。曲がりは直線から下へそれる量(大きいほどよく曲がって落ちる)。「約」は途中までの軌跡から求めた値\n" +
+    (x ? `ガンの記録 ${x.n}球に合わせて補正(×${x.f.toFixed(3)})${x.same ? "" : "。この試合の記録はないので、ほかの試合の記録から"}` : "手を離れてから本塁までの平均なので、ガンより低めに出る。ガンの球速を入れると、それに合わせて直す"); };
+  const GUN_TIP = "スピードガンの球速(km/h)。入れると、軌跡からの球速をそれに合わせて直す";
+  const metrics = p => { const x = spd(p); return x ? `<span class="kmh" title="${spdTip()}">${x}</span>` : ""; };
   let P = st.review?.pitches || res.pitches.map(p => ({name: p.name, t: p.t, start: p.start ?? Math.max(+(p.t + .5 - lead).toFixed(1), 0), type: "", cell: null, del: false, added: false}));
   let cur = 0, saveT = null, dirty = false, gen = 0;
   let inflight = Promise.resolve();
@@ -1434,7 +1445,7 @@ function viewReview(id, st) {
     const p = P[cur];
     $("#vb-no").textContent = p ? (p.del ? "外した球" : `${noOf(cur)} / ${alive().length}`) : "";
     $("#vb-kmh").textContent = p ? spd(p) : "";
-    $("#vb-kmh").title = SPD_TIP;
+    $("#vb-kmh").title = spdTip();
   };
   const thrOf = () => THROWS;
   const draw = () => { $("#main .review")?.classList.toggle("single", mode === "single"); mode === "single" ? drawCard() : drawList(); drawStrip(); };
@@ -1459,7 +1470,7 @@ function viewReview(id, st) {
         ${help("打者の左右は前の球の設定を引き継ぎます(B キーで切替)\nコースは捕手から見た向き。太枠の内側がストライク、薄い緑の行は高さの候補")}
         <span class="clabel">${co.label ? `${esc(co.label)}<small>${co.ball}</small>` : ""}</span></div>
       <div class="zonewrap"><div class="bslot">${inL ? batterSvg(bat, 258) : ""}</div><div class="bigzone">${zone}</div><div class="bslot">${inL ? "" : batterSvg(bat, 258)}</div></div>
-      <div class="cfoot"><span></span>
+      <div class="cfoot"><label class="gunl">ガン<input class="inp" id="c-gun" inputmode="numeric" title="${GUN_TIP}" value="${esc(p.r_gun ?? "")}"></label>
         <span style="display:flex;gap:8px"><input class="inp" id="c-type" list="types" placeholder="その他の球種" value="${custom ? esc(p.type) : ""}" style="width:130px">
         <button class="btn" id="c-del" title="誤検出として外す (Del)">${p.del ? "戻す" : "この球を除外"}</button></span></div></div>`;
     const L = $("#list"), B = L;
@@ -1494,6 +1505,7 @@ function viewReview(id, st) {
     B.querySelectorAll(".bigzone i").forEach(z => z.onclick = () => { const k = +z.dataset.z; p.cell = p.cell === k ? null : k; save();
       if (autoNext && p.cell != null && cur < P.length - 1) seek(cur + 1); else drawCard(); });
     $("#c-del").onclick = () => { p.del = !p.del; save(); draw(); };
+    $("#c-gun").onchange = e => { p.r_gun = e.target.value.trim(); save(); draw(); };   // ガンは全部の球の球速が変わる
     L.querySelectorAll("[data-go]").forEach(b => b.onclick = () => seek(cur + +b.dataset.go));
   };
   const drawList = () => {
@@ -1510,6 +1522,7 @@ function viewReview(id, st) {
         <div><div class="who" translate="no">${esc(abName(i))}</div><div class="meta">${recRes(i) ? `<span translate="no">${esc(recRes(i))}</span>&ensp;` : ""}${(+p.t).toFixed(1)}秒 ${p.added ? `<span class="added">追加</span>` : ""}</div>
           <div class="tags"><input list="types" placeholder="${esc(sugType(p) ? "候補 " + sugType(p) : "球種")}" value="${esc(p.type)}" data-f="type">
           <button class="btn small" data-bat title="打者の左右(B キー)。次の打者以降も引き継ぎます" style="${p.bat ? "" : "opacity:.6"}">${bat}打</button>
+          <input class="rgun" data-gun inputmode="numeric" placeholder="ガン" title="${GUN_TIP}" value="${esc(p.r_gun ?? "")}">
           </div><div class="course">${co.label ? `<b>${esc(co.label)}</b> <span class="muted">${co.ball}</span>` : `<span class="muted">—</span>`}</div></div>
         <div style="display:flex;gap:8px;align-items:center"><div class="zonewrap"><div class="bslot sm">${inL ? batterSvg(bat, 79) : ""}</div><div class="zone">${zone}</div><div class="bslot sm">${inL ? "" : batterSvg(bat, 79)}</div></div>
           <button class="btn small" data-del title="${p.del ? "戻す" : "誤検出として外す"}">${p.del ? "戻す" : "✕"}</button></div>
@@ -1525,6 +1538,7 @@ function viewReview(id, st) {
       el.querySelector("input").onfocus = () => { if (cur !== i) seek(i, false, false); };
       el.querySelectorAll(".zone i").forEach(z => z.onclick = () => { const k = +z.dataset.z; P[i].cell = P[i].cell === k ? null : k; save(); drawList(); });
       el.querySelector("[data-del]").onclick = () => { P[i].del = !P[i].del; save(); drawList(); };
+      el.querySelector("[data-gun]").onchange = e => { P[i].r_gun = e.target.value.trim(); save(); draw(); };
     });
   };
   const addHere = () => {

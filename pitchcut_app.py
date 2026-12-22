@@ -382,6 +382,71 @@ def list_runs():
     return out
 
 
+GUN_CACHE = {}   # run → (ファイルの更新時刻, ガンの比)
+
+
+def gun_ratios(jid):
+    """確認画面で入れたガンの球速 ÷ 軌跡から求めた球速。端まで取れた球だけ。
+    軌跡からの球速は手を離れてから本塁までの平均なので、リリース直後を測るガンより低く出る。その差を合わせるのに使う"""
+    out = os.path.join(RUNS, jid)
+    def mt(n):
+        try:
+            x = os.stat(os.path.join(out, n)); return (x.st_mtime_ns, x.st_size)
+        except OSError:
+            return None
+    key = (mt("result.json"), mt("review.json"))
+    hit = GUN_CACHE.get(jid)
+    if hit and hit[0] == key:
+        return hit[1]
+    rs = []
+    if key[1]:
+        res = read_json(os.path.join(out, "result.json")) or {}
+        T = {f"{p.get('name')}|{float(p['t']):.2f}": p.get("track") for p in res.get("pitches", [])}
+        for p in (read_json(os.path.join(out, "review.json")) or {}).get("pitches", []):
+            try:
+                g = float(p.get("r_gun") or 0)
+            except (TypeError, ValueError):
+                continue
+            tr = T.get(f"{p.get('name')}|{float(p.get('t', 0)):.2f}")
+            if p.get("del") or not 60 <= g <= 170 or not tr or tr.get("part") or not tr.get("kmh"):
+                continue
+            if 0.8 < g / tr["kmh"] < 1.4:
+                rs.append(round(g / tr["kmh"], 4))
+    GUN_CACHE[jid] = (key, rs)
+    return rs
+
+
+def gun_groups():
+    """{run: (試合, ガンの比)}。ガンを入れた球がある run だけ。試合は日付と動画のフォルダで分ける"""
+    out = {}
+    for r in list_runs():
+        if r["status"] == "done":
+            rs = gun_ratios(r["id"])
+            if rs:
+                out[r["id"]] = ((r["date"], r["folder"]), rs)
+    return out
+
+
+def game_of(jid):
+    return next(((r["date"], r["folder"]) for r in list_runs() if r["id"] == jid), None)
+
+
+def gun_of(jid, G):
+    """確認画面に渡す、ほかの run のガンの比 {"game": 同じ試合, "all": 全部}"""
+    me = game_of(jid)
+    return {"game": [x for j, (k, rs) in G.items() if j != jid and k == me for x in rs],
+            "all": [x for j, (k, rs) in G.items() if j != jid for x in rs]}
+
+
+def speed_fix(jid, G):
+    """軌跡からの球速に掛ける数。同じ試合にガンの記録があればその比の中央値、なければほかの試合の記録、どこにもなければ 1"""
+    import statistics
+    me = G[jid][0] if jid in G else game_of(jid)
+    same = [x for k, rs in G.values() if k == me for x in rs]
+    every = [x for _, rs in G.values() for x in rs]
+    return statistics.median(same) if same else statistics.median(every) if every else 1.0
+
+
 def inning_key(s):
     """'5回裏' → (5, '裏')。表と、表裏のない「5回」は同じイニングとみなして (5, '')"""
     m = re.match(r"(\d+)回?([表裏]?)", s or "")
@@ -397,8 +462,9 @@ def game_mech(date):
         ik = (*inning_key(r["inning"]), r["folder"])   # 同じ日の2試合は、動画のフォルダで分ける
         if ik in seen: continue
         seen[ik] = r
+    G = gun_groups()
     for r in seen.values():
-        st = job_state(r["id"])
+        st = job_state(r["id"]); fx = speed_fix(r["id"], G)
         res, rv = st["result"] or {}, st["review"] or {}
         rvp = {f"{p.get('name')}|{float(p.get('t', 0)):.2f}": p for p in rv.get("pitches", [])}
         ps = []
@@ -406,7 +472,7 @@ def game_mech(date):
             q = rvp.get(f"{p.get('name')}|{float(p['t']):.2f}", {})
             if q.get("del"): continue
             m = p.get("mech") or {}
-            ps.append({"i": i + 1, "type": q.get("type") or "", "kmh": (p.get("track") or {}).get("kmh"),
+            ps.append({"i": i + 1, "type": q.get("type") or "", "kmh": round((p.get("track") or {}).get("kmh") * fx) if (p.get("track") or {}).get("kmh") else None,
                        **({k: m.get(k) for k in ("top_h", "rel_h", "elb_p", "stride", "lift", "tilt")} if m.get("conf", 0) >= 0.5 else {})})
         out.append({"id": r["id"], "inning": r["inning"], "folder": r["folder"], "pitches": ps})
     out.sort(key=lambda x: (x["folder"], inning_key(x["inning"])))
@@ -498,6 +564,7 @@ class H(BaseHTTPRequestHandler):
                 st = job_state(m.group(1))
                 if st and st["status"] == "done":
                     st["suggest"] = type_suggest(m.group(1), st)
+                    st["gun"] = gun_of(m.group(1), gun_groups())
                 return self.send_json(st) if st else self.send_json({"error": "not found"}, 404)
             if u.path == "/video":
                 p = q.get("path", "")
