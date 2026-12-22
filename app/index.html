@@ -1058,7 +1058,7 @@ const KEYS = "Alt+← →  前後の球(PageUp / PageDown でも)\n矢印キー 
 const KEYS_EN = "Alt+← →  Previous / next pitch (PageUp / PageDown too)\nArrow keys  Pitch type (one-pitch view; previous / next pitch in the list view)\nSpace  Play / pause\n, .  Back / forward one frame\n< >  Slower / faster\nR  Replay\nF  Full screen\nT  Show / hide the ball track\nClick video  Play / pause\nA  Add a pitch here\nDel  Exclude / restore\n1〜9  Pitch type\nEnter  Accept the dashed suggestion\nB  Batter side\nWheel / + −  Zoom the video (drag to pan, double-click or 0 to reset)";
 function viewHelp() {
   $("#main").innerHTML = `<div class="panel helpdoc">${LANG === "en" ? `
-<div class="toc"><a href="#h-flow">Workflow</a><a href="#h-review">Review screen</a><a href="#h-keys">Keys</a><a href="#h-sheets">Google Sheets</a><a href="#h-shoot">Filming tips</a></div>
+<div class="toc"><a href="#h-flow">Workflow</a><a href="#h-review">Review screen</a><a href="#h-keys">Keys</a><a href="#h-sheets">Google Sheets</a><a href="#h-gun">Speed and radar gun</a><a href="#h-shoot">Filming tips</a></div>
 <h2 id="h-flow">Workflow</h2>
 <ol>
 <li><b>Add videos</b>: in the video folder, make one folder per game (e.g. <code>2025_09_12_Opponent</code>) and put one video per inning in it. Put the inning in the file name (e.g. <code>_1回</code>, or <code>_1回表</code> / <code>_1回裏</code> for top / bottom) and it is read automatically.</li>
@@ -1088,14 +1088,22 @@ function viewHelp() {
 <li>Under Results, open Google Sheets, enter the URL and passphrase, press Connect and save, then choose the sheet.</li>
 </ol>
 <p>Each pitch is sent as 10 columns (date, pitcher, inning, number, batter, type, location, strike/ball, video file, release time), added below the last row with a date in column A. An empty sheet gets a header row first. Sending the same pitch again overwrites the row it wrote before. Anyone who has both the URL and the passphrase can write, so keep them private.</p>
+<h2 id="h-gun">Speed and radar gun</h2>
+<p>The speed from the ball path is the average from release to the plate. It reads a few km/h lower than a radar gun, which measures just after release.</p>
+<p>On the review screen, enter the gun reading in the Radar box of pitches you measured, and the other pitches are adjusted to match. You don't need every pitch; about 10 is enough. Hover over the speed at the top left to see how many readings were used.</p>
+<ul><li>Readings from the same game are used. If that game has none, readings from other games (practice included) are used.</li>
+<li>To calibrate at practice, you still need video of the measured pitches. Gun numbers alone can't be matched to pitches.</li>
+<li>Film practice from the same spot and angle as games. A different camera position makes the adjustment off.</li>
+<li>Use the same gun for games and practice. Models measure at different points.</li>
+<li>Leave out readings you can't match to a pitch for sure.</li></ul>
 <h2 id="h-shoot">Filming tips</h2>
 <ul><li>Use a tripod in the same spot every game so speeds are easier to compare across games. Compare mechanics only within one game.</li>
 <li>Keep the pitcher, the batter and the catcher all inside the frame, with some margin.</li>
-<li>Film at 1080p, 60 fps for smaller speed errors (about ±7% at 30 fps). 4K gives no benefit.</li>
+<li>For pitches alone, 1080p at 30 fps is enough. 60 fps makes each pitch speed a little steadier. 4K gives no benefit.</li>
 <li>Zoom so the pitcher fills about a third of the frame for steadier mechanics numbers.</li></ul>
 
 ` : `
-<div class="toc"><a href="#h-flow">使い方の流れ</a><a href="#h-review">確認画面</a><a href="#h-keys">キー操作</a><a href="#h-sheets">スプレッドシート連携</a><a href="#h-shoot">撮り方のコツ</a></div>
+<div class="toc"><a href="#h-flow">使い方の流れ</a><a href="#h-review">確認画面</a><a href="#h-keys">キー操作</a><a href="#h-sheets">スプレッドシート連携</a><a href="#h-gun">球速とガン</a><a href="#h-shoot">撮り方のコツ</a></div>
 <h2 id="h-flow">使い方の流れ</h2>
 <ol>
 <li><b>動画を置く</b>: 動画フォルダの中に、試合ごとのフォルダ(例: <code>2026_03_06_相手校</code>)を作り、イニングごとの動画を入れます。ファイル名に <code>_1回</code> や <code>_1回裏</code> のようにイニングを入れると、自動で読み取ります。</li>
@@ -1125,10 +1133,18 @@ function viewHelp() {
 <li>結果一覧の「スプレッドシート連携」に URL と合言葉を入れて「つないで保存」を押し、書き込むシートを選びます。</li>
 </ol>
 <p>送るのは日付・投手・イニング・番号・打者・球種・コース・ストライク/ボール・動画ファイル名・リリース秒の10列で、シートの A 列に日付が入っている最後の行の下に足します。空のシートなら1行目に見出しを書きます。同じ球をもう一度送ると前に書いた行を上書きするので、直してから送り直せます。URL と合言葉の両方を知っている人はだれでも書き込めるので、人に見せないでください。</p>
+<h2 id="h-gun">球速とスピードガン</h2>
+<p>軌跡から出す球速は、手を離れてから本塁までの平均の速さです。リリース直後を測るスピードガンより、数 km/h 低めに出ます。</p>
+<p>確認画面で、ガンで測った球の「ガン」の欄に球速を入れると、ほかの球もそれに合わせて直します。全部の球に入れる必要はなく、10球くらいあれば十分です。左上の球速にカーソルを合わせると、何球の記録で直したかが出ます。</p>
+<ul><li>同じ試合で入れた記録を使います。その試合になければ、ほかの試合(練習も含む)の記録を使います。</li>
+<li>練習で合わせるときも、ガンで測った球の投球動画が要ります。ガンの数字だけでは、どの球と比べればよいか分からないので使えません。</li>
+<li>練習も、試合と同じ位置・向きにカメラを置いて撮ってください。カメラの位置が変わると、合わせた値がずれます。</li>
+<li>試合と練習で同じガンを使ってください。機種によって、測る位置が違います。</li>
+<li>どの球の数字か分からなくなった球は、入れないでください。</li></ul>
 <h2 id="h-shoot">撮り方のコツ</h2>
 <ul><li>三脚で固定し、毎試合同じ場所から撮ると、試合をまたいで球速を比べやすくなります。投球動作は、同じ試合の中だけで比べてください。</li>
 <li>投手・打者・捕手の全員を、端に余裕を持って入れてください。打者が画面の端で切れると、軌跡が取れないことがあります。</li>
-<li>1080p・60fps で撮ると、球速の誤差が小さくなります(30fps で ±7% ほど)。4K にしても良くなりません。</li>
+<li>投球だけなら 1080p・30fps で足ります。60fps にすると1球ごとの球速のぶれが少し減り。4K にしても良くなりません。</li>
 <li>背景が土や暗い木の向きだと、軌跡が取れやすくなります。白い建物の前や逆光は苦手です。</li>
 <li>投手が画面の3分の1くらいの大きさに写るように寄せると、投球動作の数字が安定します。</li></ul>
 
